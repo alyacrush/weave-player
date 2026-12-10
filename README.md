@@ -8,6 +8,8 @@ adjust buffering and replay the part of a stream already in the buffer.
 [Install from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/weave-player-for-twitch/)
 
 Available in English and Russian. Requires desktop Firefox 140 or later.
+The store link installs Mozilla’s latest approved release. Newer changes in
+`main` can be available in the source before they reach the store.
 
 ## Watch a stream
 
@@ -24,10 +26,13 @@ watched channels. Click a star to pin a channel above the others. You can hide
 this column in settings. **Channel clips** opens the channel’s clips on Twitch
 with Weave disabled for that page.
 
+On the standalone page, Weave remembers the dark theme selected in the Twitch
+chat settings when you close chat or open another channel.
+
 ## Privacy
 
-Weave keeps settings, channel history and diagnostic reports on your device. It has no analytics
-service or automatic report upload.
+Weave keeps settings, channel history and diagnostic reports on your device.
+It has no analytics service or automatic report upload.
 
 Weave connects to Twitch and its media servers for playback. Twitch handles
 sign-in and chat. Automatic Channel Points bonus claims are optional and off by
