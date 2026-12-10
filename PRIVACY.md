@@ -1,6 +1,6 @@
 # Weave privacy notes
 
-These notes describe the Firefox build 2026.12.11.1.
+These notes describe the Firefox build 2026.12.11.2.
 
 ## Watching a stream
 
@@ -14,6 +14,9 @@ requests use your Twitch authentication token. Twitch also handles sign-in and
 messages in the chat panel. See the [Twitch privacy notice][twitch].
 
 ## Settings and reports
+
+Weave remembers the light or dark theme selected in the standalone chat. It
+observes only the chat theme marker; it does not read chat messages for this feature.
 
 Weave stores settings and channel history in this Firefox profile. Channel history
 contains the channel name, avatar address, view count, last viewed time and

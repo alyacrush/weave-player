@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.11.2
+
+- Fit the player menu to its content, wrap long labels in small windows and use the same font for menu actions. Shorten the diagnostic report label.
+- Remember the chat theme selected on the standalone player page and restore dark mode when reopening chat.
+
 ## 2026.12.11.1
 
 - Show frequent channels and pinned favorites beside the player menu. Store history locally, up to 200 channels. The panel can be hidden in settings.

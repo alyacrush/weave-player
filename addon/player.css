@@ -5,7 +5,8 @@
 	bottom: auto;
 	margin: 0;
 	box-sizing: border-box;
-	overflow: auto;
+	overflow-x: hidden;
+	overflow-y: auto;
 }
 
 label[for="группачат"][hidden] { display: none; }
@@ -42,8 +43,11 @@ html.weave-embedded-player body {
 }
 
 /* The channel rail shares the menu height; it never adds another row. */
-.главноеменю {flex-direction:row;align-items:stretch;max-width:100%}
-.weave-menu-items {display:flex;flex-direction:column;min-width:0}
+.главноеменю {flex-direction:row;align-items:stretch;width:max-content;max-width:100%;overflow-x:hidden;overflow-y:auto}
+.weave-menu-items {display:flex;flex:1 1 auto;flex-direction:column;min-width:0}
+.weave-menu-items .меню-секция {min-width:0;flex:1 1 auto}
+.weave-menu-items .меню-пункт {font:inherit;line-height:1.5;white-space:normal;overflow-wrap:anywhere;gap:.75rem;min-width:0;align-items:center}
+.weave-menu-items .меню-текст {min-width:0}
 .ужатьглавноеменю .weave-menu-items {flex-direction:row}
 .weave-channel-rail {position:relative;flex:0 0 64px;min-height:0;border-right:1px solid rgba(255,255,255,.2)}
 .weave-channel-rail[hidden] {display:none}

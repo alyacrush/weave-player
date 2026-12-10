@@ -289,7 +289,7 @@
     "description": "Копия A0507."
   },
   "F0528": {
-    "message": "Local diagnostic report",
+    "message": "Diagnostics",
     "description": "Пункт меню. Копия F1510, F1067, description_xx.txt, donate_xx.html."
   },
   "A0529": {
@@ -659,7 +659,7 @@
     "message": "Chat version"
   },
   "A0649": {
-    "message": "Full-featured — identical to the popout chat on the Twitch.tv website. Whispers do not work in chat yet. If you need to toggle the dark mode, do it on the Twitch.tv website.\n\nLess features — no rooms, no moderation settings, no raids, no Bits, sometimes you need to confirm the sending of the first message. Use this version if the full-featured version does not work as it should. To enable inline moderation icons, check the “Mod Icons” option in your chat setting on the Twitch.tv website."
+    "message": "Full-featured — identical to the popout chat on the Twitch.tv website. Whispers do not work in chat yet. Weave remembers the theme selected in the chat on its standalone player page.\n\nLess features — no rooms, no moderation settings, no raids, no Bits, sometimes you need to confirm the sending of the first message. Use this version if the full-featured version does not work as it should. To enable inline moderation icons, check the “Mod Icons” option in your chat setting on the Twitch.tv website."
   },
   "F0650": {
     "message": "Full-featured"
@@ -1085,7 +1085,7 @@
     "description": "Часть справки для Chrome. Копия description_xx.txt."
   },
   "F1573": {
-    "message": "<p>If you need to enable Dark mode in chat, do it on the Twitch.tv website. If after this the chat remains light, then <b>turn the mode off and on again</b>.</p>"
+    "message": "<p>On the standalone Weave page, choose a theme in the Twitch chat settings. Weave remembers it when you close the chat or open another channel.</p>"
   },
   "F1574": {
     "message": "<p>To enable inline moderation icons in the “less-featured” chat, check the appropriate option in your chat setting on the Twitch.tv website.</p>"

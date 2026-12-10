@@ -3105,9 +3105,17 @@ const м_Чат = {
 		const frame = document.createElement('iframe');
 		frame.id = 'чат';
 		frame.title = Текст('TwitchChatFrame');
-		frame.src = url;
 		frame.className = 'weave-embedded-chat';
 		Узел('проигрывательичат').appendChild(frame);
+		// Read the latest choice: it may have changed inside the previous chat frame.
+		chrome.storage.local.get('лЗатемнитьЧат', values => {
+			const error = chrome.runtime.lastError;
+			if (!frame.isConnected) return;
+			const address = new URL(url);
+			address.searchParams.set('weave-chat', '1');
+			if (!error && values.лЗатемнитьЧат === true) address.searchParams.set('darkpopout', '');
+			frame.src = address.href;
+		});
 	}
 };
 
