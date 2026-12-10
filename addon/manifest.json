@@ -16,7 +16,7 @@
   },
   "name": "Weave Player for Twitch",
   "short_name": "Weave",
-  "version": "2026.12.11.1",
+  "version": "2026.12.11.2",
   "description": "__MSG_M0001__",
   "icons": {
     "16": "manifest-small.svg",
@@ -73,6 +73,16 @@
       "js": [
         "autoclaim.js"
       ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.twitch.tv/popout/*/chat*"
+      ],
+      "js": [
+        "chat-theme.js"
+      ],
+      "all_frames": true,
       "run_at": "document_idle"
     }
   ]

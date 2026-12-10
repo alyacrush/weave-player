@@ -26,7 +26,7 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
    window.Узел=id=>document.getElementById(id);
    window.м_События={ДобавитьОбработчик:(name,fn)=>(Test.events[name]||=[]).push(fn)};
    window.м_Окно={открыть:()=>{document.getElementById('главноеменю').classList.add('окнооткрыто');for(const fn of Test.events['окно-открыто-главноеменю']||[])fn()},переключить:()=>{},закрыть:()=>{}};
-   window.testText=(key,value)=>catalog[key]?.message.replace('$1',value)||key;
+   Test.catalog=catalog;window.testText=(key,value)=>Test.catalog[key]?.message.replace('$1',value)||key;
    document.body.hidden=false;document.body.dataset['состояние']='6';
    document.getElementById('weave-channel-list').setAttribute('aria-label','Frequent channels');
    for(const node of document.querySelectorAll('[data-i18n]')) {const key=node.getAttribute('data-i18n').split('^')[0];if(key&&catalog[key])node.textContent=catalog[key].message}
@@ -38,6 +38,13 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new Event('playing')));
   await page.waitForFunction(()=>Test.requests.some(r=>r.action==='view'));
   assert.equal(await page.evaluate(()=>Test.requests.filter(r=>r.action==='view').length),1);
+  for(const locale of ['en','ru']) {
+   await page.evaluate(catalog=>{
+    Test.catalog=catalog;
+    for(const node of document.querySelectorAll('#главноеменю [data-i18n]')) {
+     const key=node.getAttribute('data-i18n').split('^')[0];if(key&&catalog[key])node.textContent=catalog[key].message;
+    }
+   },JSON.parse(fs.readFileSync(`addon/_locales/${locale}/messages.json`,'utf8')));
   for(const size of [{width:1280,height:900},{width:700,height:500},{width:400,height:320}]) {
    await page.setViewportSize(size);
    await page.evaluate(()=>document.body.classList.toggle('ужатьглавноеменю',innerHeight<700));
@@ -45,11 +52,14 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
    await page.waitForTimeout(100);
    const result=await page.evaluate(()=>{
     const menu=document.getElementById('главноеменю'),rail=document.getElementById('weave-channel-rail'),rect=menu.getBoundingClientRect(),rows=[...document.querySelectorAll('.weave-channel-row')];
-    return {left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/52)),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
+    return {scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/52)),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
    });
+   assert.ok(result.scrollWidth<=result.clientWidth+1,JSON.stringify(result));
+   assert.equal(new Set(result.fonts).size,1,'menu actions must share the same font');
    assert.ok(result.count>0);assert.equal(result.count,result.expected);
    assert.ok(result.left>=-1&&result.top>=-1&&result.right<=result.width+1&&result.bottom<=result.height+1,JSON.stringify(result));
    assert.ok(result.lastBottom<=result.railBottom+1);
+  }
   }
   await page.setViewportSize({width:1280,height:900});
   await page.evaluate(()=>document.body.classList.remove('ужатьглавноеменю'));

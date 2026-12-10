@@ -96,3 +96,16 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 	channelHistory.request(message).then(records => reply({records}), () => reply({error: true}));
 	return true;
 });
+
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+	if (!message || message.type !== 'weave-chat-theme' || typeof message.dark !== 'boolean') return;
+	// Only a chat frame inside a standalone Weave tab can change this preference.
+	const player = chrome.runtime.getURL('player.html');
+	if (!sender.tab || sender.tab.url?.split(/[?#]/, 1)[0] !== player || sender.frameId <= 0) return;
+	let address;
+	try { address = new URL(sender.url); } catch (_) { return; }
+	if (address.origin !== 'https://www.twitch.tv' ||
+		!/^\/popout\/[a-z0-9_]+\/chat$/.test(address.pathname) || address.searchParams.get('weave-chat') !== '1') return;
+	chrome.storage.local.set({'лЗатемнитьЧат': message.dark}, () => { chrome.runtime.lastError; });
+});
