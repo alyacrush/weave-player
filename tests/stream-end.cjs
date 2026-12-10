@@ -31,5 +31,17 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  let resolve;answer=new Promise(r=>resolve=r);context.handle({data:[4,'J_FMP4_UNSUPPORTED']});
  vm.runInContext('_оРабочийПоток={}',context);resolve(true);await tick();assert.equal(stops,1);
  context.handle({data:[4,'J0219']});assert.equal(fatal.at(-1),'J0219');
- console.log('PASS: offline/replaced stream, real format failures, unknown status, canceled recovery');
+ // The playlist parser's asynchronous failure path must resume queue processing.
+ const playlistCode=extract('\t\t_списокНеОбновлен(оОтменаОбещания, сПричина) {','\n\t}\n\tclass ОбновлениеСписковБезРекламы');
+ let ended=0,loaded=0;
+ const playlistContext=vm.createContext({г_лРаботаЗавершена:false,
+  м_Twitch:{ПроверитьЗавершениеТрансляции:async()=>true},
+  м_Журнал:{Окак:()=>{},Ой:()=>{}},ЗавершитьТрансляцию:()=>ended++,
+  получитьИнтервалОбновленияСпискаВариантов:()=>500,
+  м_Загрузчик:{ЗагрузитьСледующийСегмент:()=>loaded++}});
+ vm.runInContext('class Recovery {'+playlistCode+';_обновить() {}};this.recovery=new Recovery()',playlistContext);
+ playlistContext.recovery._списокНеОбновлен({лОтменено:false},'WEAVE_FMP4_FORMAT');await tick();
+ assert.equal(ended,1);assert.equal(loaded,1);
+ playlistContext.recovery._списокНеОбновлен({лОтменено:true},'WEAVE_FMP4_FORMAT');await tick();assert.equal(ended,1);
+ console.log('PASS: offline/replaced stream, real format failures, unknown status, canceled recovery, playlist recovery');
 })().catch(error=>{console.error(error);process.exitCode=1});
