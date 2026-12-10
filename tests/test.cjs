@@ -38,7 +38,7 @@ assert.equal(parse(prefix+'#EXT-X-MAP:URI="init.mp4"\n'+end).моСегмент�
 assert.equal(parse(prefix+'#EXT-X-KEY:METHOD=NONE\n'+end).моСегменты[0].fmp4Map,null);
 assert.equal(parse(prefix+end).моСегменты[0].сАдрес,'https://test.invalid/live/chunk.m4s');
 parse(prefix+'#EXT-X-KEY:METHOD=AES-128,URI="key"\n'+end); assert.equal(fatal,'J0219');
-parse(prefix+'#EXT-X-MAP:URI="init.mp4",BYTERANGE="10@0"\n'+end); assert.equal(fatal,'J_FMP4_UNSUPPORTED');
+assert.throws(()=>parse(prefix+'#EXT-X-MAP:URI="init.mp4",BYTERANGE="10@0"\n'+end),error=>error==='WEAVE_FMP4_FORMAT');
 const maps=parse(prefix+'#EXT-X-MAP:URI="one.mp4"\n'+end+'#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI="two.mp4"\n'+end).моСегменты;
 assert.equal(maps[0].fmp4Map,'https://test.invalid/live/one.mp4'); assert.equal(maps[1].лРазрыв,true);
 assert.equal(maps[1].fmp4Map,'https://test.invalid/live/two.mp4');

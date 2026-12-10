@@ -19,9 +19,14 @@ the selected mode. In **Off** mode, Twitch keeps its own player.
 - **Standalone Weave page** opens the stream on its own page. Use the chat button to show Twitch chat next to the video.
 - **Off** keeps the Twitch player.
 
+Right-click the video to open the player menu. The left column shows frequently
+watched channels. Click a star to pin a channel above the others. You can hide
+this column in settings. **Channel clips** opens the channel’s clips on Twitch
+with Weave disabled for that page.
+
 ## Privacy
 
-Weave keeps settings and diagnostic reports on your device. It has no analytics
+Weave keeps settings, channel history and diagnostic reports on your device. It has no analytics
 service or automatic report upload.
 
 Weave connects to Twitch and its media servers for playback. Twitch handles

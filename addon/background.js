@@ -81,3 +81,18 @@ chrome.runtime.onMessage.addListener((оСообщение, оОтправите
 		chrome.tabs.update(оОтправитель.tab.id, оПараметры);
 	}
 });
+
+const channelHistory = WeaveChannelHistory.create({
+	get: key => new Promise((resolve, reject) => chrome.storage.local.get(key, result => {
+		if (chrome.runtime.lastError) reject(new Error('History unavailable')); else resolve(result);
+	})),
+	set: value => new Promise((resolve, reject) => chrome.storage.local.set(value, () => {
+		if (chrome.runtime.lastError) reject(new Error('History unavailable')); else resolve();
+	}))
+});
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+	if (!message || message.type !== 'weave-channel-history') return;
+	if (!sender.url || sender.url.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('player.html')) return;
+	channelHistory.request(message).then(records => reply({records}), () => reply({error: true}));
+	return true;
+});

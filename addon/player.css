@@ -40,3 +40,29 @@ html.weave-embedded-player body {
 	height: 1.125rem;
 	vertical-align: middle;
 }
+
+/* The channel rail shares the menu height; it never adds another row. */
+.главноеменю {flex-direction:row;align-items:stretch;max-width:100%}
+.weave-menu-items {display:flex;flex-direction:column;min-width:0}
+.ужатьглавноеменю .weave-menu-items {flex-direction:row}
+.weave-channel-rail {position:relative;flex:0 0 64px;min-height:0;border-right:1px solid rgba(255,255,255,.2)}
+.weave-channel-rail[hidden] {display:none}
+#weave-channel-list {position:absolute;inset:0;overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.weave-channel-row {position:relative;flex:0 0 52px;width:56px;display:flex;align-items:center;justify-content:center}
+.weave-channel-link {display:flex;width:40px;height:40px;border-radius:50%;align-items:center;justify-content:center;background:#29333a;color:#fff;text-decoration:none;font:bold 20px sans-serif}
+.weave-channel-link img {width:100%;height:100%;border-radius:inherit;object-fit:cover}
+.weave-channel-link:focus-visible,.weave-channel-star:focus-visible {outline:2px solid #5ee8bd;outline-offset:2px}
+.weave-channel-star {position:absolute;right:0;bottom:1px;width:24px;height:24px;cursor:pointer;padding:0;border:0;border-radius:50%;font-size:19px;line-height:24px;background:#202329;color:#fff}
+.weave-channel-star[aria-pressed=true] {color:#ffd45e}
+button.weave-pin-channel {display:block;width:100%;border:0;text-align:left;background:none;color:inherit;font:inherit;cursor:pointer}
+#weave-show-channels {appearance:auto;width:1.125rem;height:1.125rem;vertical-align:middle}
+@keyframes weave-loading {to {transform:rotate(360deg)}}
+.анимацияинтерфейса .svg-busy {animation:weave-loading 1s linear infinite}
+.weave-replay-pause {display:none}
+body[data-состояние="8"].weave-paused:not(.нетвидео):not(.проверкацвета) .крутилка {display:block}
+body[data-состояние="8"].weave-paused .weave-replay-pause {display:block}
+.weave-playback-caption {position:absolute;z-index:1;top:calc(50% + 3.1rem);left:50%;transform:translateX(-50%);padding:.25rem .5rem;border-radius:.25rem;background:rgba(0,0,0,.8);color:#fff;white-space:nowrap;pointer-events:none}
+.weave-playback-caption,.weave-playback-caption>span {display:none}
+body[data-состояние="1"] .weave-playback-caption,body[data-состояние="2"] .weave-playback-caption,body[data-состояние="4"] .weave-playback-caption,body[data-состояние="5"] .weave-playback-caption,body[data-состояние="3"] .weave-playback-caption,body[data-состояние="7"] .weave-playback-caption,body[data-состояние="8"].weave-paused .weave-playback-caption {display:block}
+body[data-состояние="1"] .weave-caption-loading,body[data-состояние="2"] .weave-caption-loading,body[data-состояние="4"] .weave-caption-loading,body[data-состояние="5"] .weave-caption-loading,body[data-состояние="3"] .weave-caption-ended,body[data-состояние="7"] .weave-caption-stopped,body[data-состояние="8"].weave-paused .weave-caption-paused {display:inline}
+@media(prefers-reduced-motion:reduce) {.анимацияинтерфейса .svg-busy {animation:none}}

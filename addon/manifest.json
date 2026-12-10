@@ -16,7 +16,7 @@
   },
   "name": "Weave Player for Twitch",
   "short_name": "Weave",
-  "version": "2026.11.25.1",
+  "version": "2026.12.11.1",
   "description": "__MSG_M0001__",
   "icons": {
     "16": "manifest-small.svg",
@@ -46,6 +46,7 @@
   "background": {
     "persistent": true,
     "scripts": [
+      "channel-history.js",
       "background.js"
     ]
   },
