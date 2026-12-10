@@ -1208,5 +1208,38 @@
   },
   "StatTip22": {
     "message": "Times playback paused because the buffer ran out. A smaller buffer can run out more often. An hourglass appears while the player refills the buffer."
+  },
+  "W_CHANNELS": {
+    "message": "Frequent channels"
+  },
+  "W_CHANNEL_VIEWS": {
+    "message": "$1 views"
+  },
+  "W_CHANNEL_PIN": {
+    "message": "★ Add channel to favorites"
+  },
+  "W_CHANNEL_UNPIN": {
+    "message": "★ Remove channel from favorites"
+  },
+  "W_CHANNEL_CLIPS": {
+    "message": "Channel clips"
+  },
+  "W_CHANNEL_SETTING": {
+    "message": "Show frequent channels in the player menu"
+  },
+  "W_CHANNEL_HELP": {
+    "message": "Favorites appear first, then channels with the most views. History stays in this Firefox profile. Hiding the panel does not erase history."
+  },
+  "W_STATE_LOADING": {
+    "message": "Loading…"
+  },
+  "W_STATE_ENDED": {
+    "message": "Stream ended"
+  },
+  "W_STATE_STOPPED": {
+    "message": "Playback stopped"
+  },
+  "W_STATE_PAUSED": {
+    "message": "Paused"
   }
 }

@@ -30,6 +30,7 @@ jobs:
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/weave-browser-tests/node_modules/playwright"
           "$PLAYWRIGHT_MODULE/cli.js" install --with-deps firefox
           node tests/player-navigation.cjs
+          node tests/channel-menu.cjs
           WEAVE_TEST_BROWSER=firefox node tests/playback.cjs
       - name: Pack source for review
         if: github.event_name != 'pull_request'

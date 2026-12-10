@@ -1,6 +1,6 @@
 # Weave privacy notes
 
-These notes describe the Firefox build 2026.11.21.1.
+These notes describe the Firefox build 2026.12.11.1.
 
 ## Watching a stream
 
@@ -14,6 +14,15 @@ requests use your Twitch authentication token. Twitch also handles sign-in and
 messages in the chat panel. See the [Twitch privacy notice][twitch].
 
 ## Settings and reports
+
+Weave stores settings and channel history in this Firefox profile. Channel history
+contains the channel name, avatar address, view count, last viewed time and
+favorite status. A view is counted when playback starts, once per player page.
+History is limited to 200 channels. Favorites appear first. Hiding the panel in
+settings does not stop recording or erase history. History is excluded from
+settings exports and diagnostic reports. Avatars load from Twitch image servers.
+
+Weave does not send channel history to a developer service.
 
 Weave stores settings in Firefox. Playback logs can contain stream URLs and
 tokens. Keep raw logs out of GitHub issues.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.11.1
+
+- Show frequent channels and pinned favorites beside the player menu. Store history locally, up to 200 channels. The panel can be hidden in settings.
+- Open channel clips on Twitch without launching Weave.
+- Use clear loading, pause and stop symbols with English and Russian labels.
+- Check whether a stream ended or changed before showing an fMP4 format error. Keep format errors when Twitch does not confirm the end.
+
 ## 2026.11.25.1
 
 - Use the Weave PNG icon in extension metadata and on the About page.

@@ -1,0 +1,75 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {firefox}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const source=fs.readFileSync('addon/player.js','utf8');
+const menuCode=source.slice(source.indexOf('const м_Меню ='),source.indexOf('const м_ПолноэкранныйРежим ='));
+const markup=fs.readFileSync('addon/player.html','utf8').replace(/<script[^>]*>.*?<\/script>/g,'').replace(/<link[^>]+>/g,'');
+const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf8'));
+(async()=>{
+ const browser=await firefox.launch();
+ try {
+  const context=await browser.newContext();
+  await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:markup}));
+  const page=await context.newPage();
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('https://weave.test/player.html?channel=alice');
+  await page.addStyleTag({content:fs.readFileSync('addon/common.css','utf8')+'\n'+fs.readFileSync('addon/player.css','utf8')});
+  await page.evaluate(catalog=>{
+   window.Test={records:Array.from({length:30},(_,i)=>({login:i===0?'alice':'channel'+i,name:i===0?'Alice':'Channel '+i,views:30-i,favorite:false,avatar:''})),settings:{showFrequentChannels:true},events:{},requests:[],repositions:0};
+   window.chrome={runtime:{getURL:path=>'https://weave.test/'+path,sendMessage:(message,reply)=>{
+    Test.requests.push(message);
+    let row=Test.records.find(row=>row.login===message.login);
+    if(message.action==='view') row.views++;
+    if(message.action==='favorite') {row.favorite=message.favorite;if(message.name)row.name=message.name;Test.records.sort((a,b)=>Number(b.favorite)-Number(a.favorite)||b.views-a.views)}
+    setTimeout(()=>reply({records:structuredClone(Test.records)}),0);
+   }},storage:{onChanged:{addListener:()=>{}}}};
+   window.Узел=id=>document.getElementById(id);
+   window.м_События={ДобавитьОбработчик:(name,fn)=>(Test.events[name]||=[]).push(fn)};
+   window.м_Окно={открыть:()=>{document.getElementById('главноеменю').classList.add('окнооткрыто');for(const fn of Test.events['окно-открыто-главноеменю']||[])fn()},переключить:()=>{},закрыть:()=>{}};
+   window.testText=(key,value)=>catalog[key]?.message.replace('$1',value)||key;
+   document.body.hidden=false;document.body.dataset['состояние']='6';
+   document.getElementById('weave-channel-list').setAttribute('aria-label','Frequent channels');
+   for(const node of document.querySelectorAll('[data-i18n]')) {const key=node.getAttribute('data-i18n').split('^')[0];if(key&&catalog[key])node.textContent=catalog[key].message}
+  },messages);
+  await page.addScriptTag({content:menuCode});
+  await page.addScriptTag({content:fs.readFileSync('addon/channel-menu.js','utf8')});
+  await page.evaluate(()=>WeaveChannelMenu.start({settings:{Получить:key=>Test.settings[key],Изменить:(key,value)=>Test.settings[key]=value},events:м_События,text:testText,reposition:()=>{Test.repositions++;м_Меню.расположитьМеню()}}));
+  await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new Event('playing')));
+  await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new Event('playing')));
+  await page.waitForFunction(()=>Test.requests.some(r=>r.action==='view'));
+  assert.equal(await page.evaluate(()=>Test.requests.filter(r=>r.action==='view').length),1);
+  for(const size of [{width:1280,height:900},{width:700,height:500},{width:400,height:320}]) {
+   await page.setViewportSize(size);
+   await page.evaluate(()=>document.body.classList.toggle('ужатьглавноеменю',innerHeight<700));
+   await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new MouseEvent('contextmenu',{button:2,clientX:innerWidth-12,clientY:innerHeight-12,cancelable:true})));
+   await page.waitForTimeout(100);
+   const result=await page.evaluate(()=>{
+    const menu=document.getElementById('главноеменю'),rail=document.getElementById('weave-channel-rail'),rect=menu.getBoundingClientRect(),rows=[...document.querySelectorAll('.weave-channel-row')];
+    return {left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/52)),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
+   });
+   assert.ok(result.count>0);assert.equal(result.count,result.expected);
+   assert.ok(result.left>=-1&&result.top>=-1&&result.right<=result.width+1&&result.bottom<=result.height+1,JSON.stringify(result));
+   assert.ok(result.lastBottom<=result.railBottom+1);
+  }
+  await page.setViewportSize({width:1280,height:900});
+  await page.evaluate(()=>document.body.classList.remove('ужатьглавноеменю'));
+  await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new MouseEvent('contextmenu',{button:2,clientX:300,clientY:100,cancelable:true})));
+  await page.waitForTimeout(100);
+  // Metadata for the playing channel must not overwrite another channel when pinning it.
+  await page.evaluate(()=>Test.events['twitch-полученыметаданныеканала'].forEach(fn=>fn({сИмя:'Alice updated'})));
+  await page.waitForTimeout(50);
+  const other=page.locator('.weave-channel-star').nth(1);
+  await other.click();await page.waitForFunction(()=>Test.records[0].favorite);
+  assert.equal(await page.evaluate(()=>Test.records[0].name),'Channel 1');
+  assert.equal(await page.locator('.weave-channel-star').first().getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#weave-channel-clips').getAttribute('href'),'https://www.twitch.tv/alice/clips?weave=0');
+  assert.equal(await page.locator('#weave-channel-clips').getAttribute('target'),'_blank');
+  await page.evaluate(()=>{const toggle=document.getElementById('weave-show-channels');toggle.checked=false;toggle.dispatchEvent(new Event('change'))});
+  assert.equal(await page.locator('#weave-channel-rail').isVisible(),false);
+  assert.equal(await page.evaluate(()=>Test.records.length),30);
+  assert.deepEqual(errors,[]);
+  assert.ok(await page.evaluate(()=>Test.repositions)<100,'ResizeObserver must settle');
+  await browser.close();
+  console.log('PASS: real menu layout at three sizes, count once, favorites, metadata isolation, clips bypass, panel toggle');
+ } finally {await browser.close()}
+})().catch(error=>{console.error(error);process.exitCode=1});
