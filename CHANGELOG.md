@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.11.4
+
+- Reduce the player menu dimensions, text and avatars by about 12%. Keep original theme colors and opacity.
+- Show All categories in the main menu by default. Preserve saved navigation choices.
+
 ## 2026.12.11.3
 
 - Stop sending a second generic diagnostic after a reported worker media failure, so the end-of-stream check can finish. Genuine unexpected worker errors still produce diagnostics.

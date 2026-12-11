@@ -59,13 +59,13 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
    const result=await page.evaluate(()=>{
     const menu=document.getElementById('главноеменю'),rail=document.getElementById('weave-channel-rail'),rect=menu.getBoundingClientRect(),rows=[...document.querySelectorAll('.weave-channel-row')];
     const main=document.getElementById('weave-menu-main'),actions=[...main.querySelectorAll('.меню-пункт')];
-    return {iconCounts:actions.map(node=>node.querySelectorAll('.меню-значок').length),labelCounts:actions.map(node=>node.querySelectorAll('.меню-текст').length),heights:actions.map(node=>node.getBoundingClientRect().height),labels:actions.map(node=>{const rect=node.querySelector('.меню-текст').getBoundingClientRect();const row=node.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,rowTop:row.top,rowBottom:row.bottom}}),help:document.querySelector('#открытьсправку .меню-клавиши').getBoundingClientRect().toJSON(),scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/52)),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
+    return {iconCounts:actions.map(node=>node.querySelectorAll('.меню-значок').length),labelCounts:actions.map(node=>node.querySelectorAll('.меню-текст').length),heights:actions.map(node=>node.getBoundingClientRect().height),labels:actions.map(node=>{const rect=node.querySelector('.меню-текст').getBoundingClientRect();const row=node.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,rowTop:row.top,rowBottom:row.bottom}}),help:document.querySelector('#открытьсправку .меню-клавиши').getBoundingClientRect().toJSON(),scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/parseFloat(getComputedStyle(rail).getPropertyValue('--weave-channel-row-size')))),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
    });
    assert.ok(result.scrollWidth<=result.clientWidth+1,JSON.stringify(result));
    assert.equal(result.heights.length,9);assert.ok(result.iconCounts.every(count=>count===1));assert.ok(result.labelCounts.every(count=>count===1));assert.equal(new Set(result.heights).size,1);
    for(const label of result.labels)assert.ok(label.top>=label.rowTop&&label.bottom<=label.rowBottom,'text must fit its own row');
    assert.ok(result.help.width>10&&result.help.height<25,'F1 must remain on one line');
-   if(size.height>400)assert.ok(result.bottom-result.top<=380,'main menu must stay compact');
+   if(size.height>400){assert.ok(result.bottom-result.top<=336,'menu should be about 12% smaller');assert.ok(result.right-result.left>=315&&result.right-result.left<=318,'default width should be about 317px');}
    assert.equal(new Set(result.fonts).size,1,'menu actions must share the same font');
    assert.ok(result.count>0);assert.equal(result.count,result.expected);
    assert.ok(result.left>=-1&&result.top>=-1&&result.right<=result.width+1&&result.bottom<=result.height+1,JSON.stringify(result));
@@ -76,7 +76,8 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   await page.evaluate(()=>document.body.classList.remove('ужатьглавноеменю'));
   await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new MouseEvent('contextmenu',{button:2,clientX:300,clientY:100,cancelable:true})));
   await page.waitForTimeout(100);
-  assert.equal(await page.locator('#weave-all-channels').isVisible(),true);
+  assert.equal(await page.locator('[data-weave-navigation=categories]').isVisible(),true);
+  assert.equal(await page.locator('#weave-all-channels').isVisible(),false);
   assert.equal(await page.locator('#weave-all-channels').getAttribute('href'),'https://www.twitch.tv/directory/all');
   await page.evaluate(()=>{Test.globalEnter=0;document.addEventListener('keydown',event=>{if(event.key==='Enter')Test.globalEnter++})});
   await page.locator('#weave-twitch-menu').press('Enter');
