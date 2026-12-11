@@ -3,8 +3,8 @@
 const WeaveMenuNavigation = (() => {
 	const links = [
 		['recommended', 'menuLinkRecommended', 'F0640', 1],
-		['allChannels', 'menuLinkAllChannels', 'W_MENU_ALL_CHANNELS', 2],
-		['categories', 'menuLinkCategories', 'F0641', 1],
+		['allChannels', 'menuLinkAllChannels', 'W_MENU_ALL_CHANNELS', 1],
+		['categories', 'menuLinkCategories', 'F0641', 2],
 		['following', 'menuLinkFollowing', 'F0642', 1],
 		['followedLive', 'menuLinkFollowedLive', 'F0643', 1],
 		['followedGames', 'menuLinkFollowedGames', 'F0644', 1],

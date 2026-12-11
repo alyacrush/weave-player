@@ -29,7 +29,8 @@ const WeaveChannelMenu = (() => {
 			rail.hidden = !settings.Получить('showFrequentChannels') || !records.length;
 			list.replaceChildren();
 			if (!rail.hidden) {
-				const count = Math.max(0, Math.floor(rail.clientHeight / 52));
+				const rowHeight = Number.parseFloat(getComputedStyle(rail).getPropertyValue('--weave-channel-row-size')) || 52;
+				const count = Math.max(0, Math.floor(rail.clientHeight / rowHeight));
 				for (const row of records.slice(0, count)) {
 					const item = document.createElement('div');
 					item.className = 'weave-channel-row';

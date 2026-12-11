@@ -23,13 +23,15 @@ function profile(initial) {
   assert.equal(p.clears(),0);assert.equal(p.settings.Получить('чГромкость2'),77);assert.equal(p.settings.Получить('чРежимПлеера'),1);
   assert.equal(p.settings.Получить('сЦветФона'),'#263341');assert.equal(p.settings.Получить('чПрозрачность'),37);
   assert.equal(p.settings.Получить('menuLinkFollowing'),2);assert.equal(p.settings.Получить('menuLinkCategories'),0);
-  assert.equal(p.settings.Получить('menuLinkAllChannels'),2);assert.equal(p.settings.Получить('menuLinkMyClips'),1);
+  assert.equal(p.settings.Получить('menuLinkAllChannels'),1);assert.equal(p.settings.Получить('menuLinkMyClips'),1);
   assert.deepEqual(p.data.weaveChannelHistory,history);assert.deepEqual(p.data.futurePreference,{keep:true});
   if(version===999)assert.equal(p.data.чВерсияНастроек,999);
   p.settings.Изменить('menuLinkMyClips',2);p.settings.СохранитьИзменения();
   const reopened=profile(p.data);await reopened.settings.Восстановить();
   assert.equal(reopened.settings.Получить('menuLinkMyClips'),2);
  }
+ const fresh=profile({});await fresh.settings.Восстановить();assert.equal(fresh.settings.Получить('menuLinkCategories'),2);assert.equal(fresh.settings.Получить('menuLinkAllChannels'),1);
+ const customized=profile({чВерсияНастроек:2,menuLinkAllChannels:2,menuLinkCategories:1});await customized.settings.Восстановить();assert.equal(customized.settings.Получить('menuLinkAllChannels'),2);assert.equal(customized.settings.Получить('menuLinkCategories'),1);
  const damaged=profile({чВерсияНастроек:2,чГромкость2:'wrong type',showFrequentChannels:false,menuLinkFollowing:9,weaveChannelHistory:history});
  await damaged.settings.Восстановить();damaged.settings.СохранитьИзменения();
  assert.equal(damaged.settings.Получить('чГромкость2'),50);assert.equal(damaged.settings.Получить('showFrequentChannels'),false);
