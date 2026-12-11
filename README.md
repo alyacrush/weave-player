@@ -61,6 +61,8 @@ python scripts/build.py
 ```
 
 The build writes an unsigned `.xpi` and its SHA-256 checksum to `dist/`.
+See the [channel status measurements](docs/performance/channel-status-2026.12.11.5.md)
+for a controlled comparison with the preceding version.
 
 ## Repository layout
 
