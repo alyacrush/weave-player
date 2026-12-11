@@ -51,6 +51,7 @@ async function main() {
 		const destinations = await menuLinks.evaluateAll(links => links.map(link => link.href));
 		assert.ok(destinations.includes('https://www.twitch.tv/directory/following'));
 		for (const [index, destination] of destinations.entries()) {
+			await showLinkPanel(menuLinks.nth(index));
 			const [popup] = await Promise.all([
 				page.waitForEvent('popup'),
 				menuLinks.nth(index).click()
@@ -64,6 +65,7 @@ async function main() {
 
 		// Replay links receive their href dynamically after the menu is rendered.
 		const replay = menu.locator('#адресзаписи');
+		await showLinkPanel(replay);
 		await replay.evaluate(link => {
 			link.href = 'https://www.twitch.tv/videos/123?t=1m';
 			link.tabIndex = 0;
@@ -80,6 +82,7 @@ async function main() {
 		await standalone.goto(playerUrl + '?channel=test');
 		await showMenu(standalone);
 		assert.equal(await standalone.locator('base[target]').count(), 0);
+		await showLinkPanel(standalone.locator('#главноеменю a[href="https://www.twitch.tv/directory/following"]'));
 		await standalone.locator('#главноеменю a[href="https://www.twitch.tv/directory/following"]').click();
 		await standalone.waitForURL('https://www.twitch.tv/directory/following');
 		console.log('PASS: embedded player menu links, keyboard replay link, and standalone navigation');
@@ -147,6 +150,13 @@ async function checkPlayerLanguage(document, lang, catalog) {
 	assert.equal(await document.locator('html').getAttribute('lang'), lang);
 	assert.equal(await document.locator('[data-i18n="F0682^A0682"]').textContent(), catalog.F0682.message);
 	assert.equal(await document.locator('[data-i18n="^StatTip01"]').getAttribute('title'), catalog.StatTip01.message);
+}
+
+function showLinkPanel(link) {
+	return link.evaluate(element => {
+		const selected = element.closest('[data-weave-menu-panel]');
+		for (const panel of document.querySelectorAll('[data-weave-menu-panel]')) panel.hidden = panel !== selected;
+	});
 }
 
 function showMenu(pageOrFrame) {

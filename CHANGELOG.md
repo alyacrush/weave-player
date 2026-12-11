@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.11.3
+
+- Stop sending a second generic diagnostic after a reported worker media failure, so the end-of-stream check can finish. Genuine unexpected worker errors still produce diagnostics.
+
+- Use nine equal-height menu rows with separate icon, text and shortcut columns. Keep All channels in the main menu.
+- Move secondary Twitch navigation into a submenu and news into About Weave. Keep all inherited actions available.
+- Let users place each Twitch navigation link in the main menu, the submenu, or hide it. Preserve saved preferences and unknown storage keys during settings migration.
+- Preserve the original theme colors and opacity. Fit the avatar rail to complete rows.
+
 ## 2026.12.11.2
 
 - Fit the player menu to its content, wrap long labels in small windows and use the same font for menu actions. Shorten the diagnostic report label.

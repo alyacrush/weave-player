@@ -1433,6 +1433,53 @@ const м_Меню = (() => {
 	const элПроигрыватель = Узел('проигрыватель');
 	const элМеню = Узел('главноеменю');
 	let оТочкаМеню = null;
+	const panels = [...элМеню.querySelectorAll('[data-weave-menu-panel]')];
+	let activePanel = 'main';
+	function showPanel(name, focus = false) {
+		if (!panels.some(panel => panel.dataset.weaveMenuPanel === name)) return;
+		const previous = activePanel;
+		activePanel = name;
+		for (const panel of panels) panel.hidden = panel.dataset.weaveMenuPanel !== name;
+		for (const button of элМеню.querySelectorAll('[aria-controls][data-weave-panel-target]')) {
+			button.setAttribute('aria-expanded', String(button.dataset.weavePanelTarget === name));
+		}
+		расположитьМеню();
+		if (focus) {
+			const destination = name === 'main' || previous === 'customize' && name === 'twitch'
+				? элМеню.querySelector(`[data-weave-panel-target="${previous}"]`)
+				: элМеню.querySelector(`[data-weave-menu-panel="${name}"] .меню-пункт`);
+			destination?.focus();
+		}
+	}
+	элМеню.addEventListener('click', event => {
+		const button = event.target.closest('[data-weave-panel-target]');
+		if (!button) return;
+		event.preventDefault();
+		event.stopPropagation();
+		showPanel(button.dataset.weavePanelTarget, true);
+	});
+	элМеню.addEventListener('keydown', event => {
+		// Native button activation must not trigger the player's Enter/Space shortcuts.
+		if ((event.key === 'Enter' || event.key === ' ') && event.target.closest('.меню-пункт')) {
+			event.stopPropagation(); return;
+		}
+		if (event.target.closest('select') && event.key !== 'Escape') { event.stopPropagation(); return; }
+		if (activePanel !== 'main' && (event.key === 'Escape' || event.key === 'ArrowLeft')) {
+			event.preventDefault(); event.stopPropagation(); showPanel(activePanel === 'customize' ? 'twitch' : 'main', true);
+		} else if (event.key === 'ArrowRight' && event.target.closest('[data-weave-panel-target]')) {
+			event.preventDefault(); event.stopPropagation(); showPanel(event.target.closest('[data-weave-panel-target]').dataset.weavePanelTarget, true);
+		} else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+			const panel = panels.find(panel => panel.dataset.weaveMenuPanel === activePanel);
+			const items = [...panel.querySelectorAll('.меню-пункт:not([tabindex="-1"])')];
+			const current = items.indexOf(event.target.closest('.меню-пункт'));
+			if (!items.length) return;
+			event.preventDefault(); event.stopPropagation();
+			items[(current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+		}
+	});
+	элМеню.addEventListener('keyup', event => {
+		if ((event.key === 'Enter' || event.key === ' ') && event.target.closest('.меню-пункт')) event.stopPropagation();
+	});
 	function расположитьМеню() {
 		if (!оТочкаМеню) {
 			return;
@@ -1470,6 +1517,7 @@ const м_Меню = (() => {
 		оТочкаМеню = null;
 	});
 	м_События.ДобавитьОбработчик('окно-открыто-главноеменю', () => {
+		showPanel('main');
 		if (оТочкаМеню) {
 			return;
 		}
@@ -1479,7 +1527,7 @@ const м_Меню = (() => {
 		}
 	});
 	м_События.ДобавитьОбработчик('управление-левыйщелчок', оСобытие => {
-		if (оСобытие.target.classList.contains('меню-пункт')) {
+		if (оСобытие.target.closest('.меню-пункт') && !оСобытие.target.closest('[data-weave-panel-target]')) {
 			м_Окно.закрыть(false);
 		}
 	});
@@ -5512,6 +5560,7 @@ function ЗавершитьРаботу(лБыстро) {
 		window.addEventListener('beforeunload', ОбработатьВыгрузкуСтраницы);
 		м_Управление.Запустить();
 		WeaveChannelMenu.start({settings: м_Настройки, events: м_События, text: Текст, reposition: м_Меню.расположитьМеню});
+		WeaveMenuNavigation.start({settings: м_Настройки, events: м_События, text: Текст, reposition: м_Меню.расположитьМеню});
 		if (м_Проигрыватель.Запустить()) {
 			м_Список.Запустить();
 		} else {

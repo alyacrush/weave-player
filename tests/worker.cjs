@@ -1,12 +1,22 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 const ab=b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);
-const messages=[];
-const context=vm.createContext({performance,console, navigator:{userAgent:'Firefox/130.0'},
- postMessage:m=>messages.push(structuredClone(m)),
- fetch:async path=>({arrayBuffer:async()=>ab(fs.readFileSync('addon/'+path))})});
-context.self=context;
-context.importScripts=path=>vm.runInContext(fs.readFileSync('addon/'+path,'utf8'),context,{filename:path});
-vm.runInContext(fs.readFileSync('addon/worker.js','utf8'),context,{filename:'worker.js'});
+function createWorker(){
+ const messages=[];
+ const context=vm.createContext({performance,console, navigator:{userAgent:'Firefox/130.0'},
+  postMessage:m=>messages.push(structuredClone(m)),
+  fetch:async path=>({arrayBuffer:async()=>ab(fs.readFileSync('addon/'+path))})});
+ context.self=context;
+ context.importScripts=path=>vm.runInContext(fs.readFileSync('addon/'+path,'utf8'),context,{filename:path});
+ vm.runInContext(fs.readFileSync('addon/worker.js','utf8'),context,{filename:'worker.js'});
+ return {messages,context};
+}
+const {messages,context}=createWorker();
+async function waitFor(condition){
+ const deadline=Date.now()+10000;
+ while(!condition() && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,10));
+ assert.ok(condition(),'worker did not finish within 10 seconds');
+}
+const compiled=worker=>worker.context._мНеобработанныеСообщения===null;
 function send(data) {context.onmessage({data})}
 function fmp4(n,broken=false){send({чНомер:n,чДлительность:2,лРазрыв:broken,fmp4Init:ab(fs.readFileSync('tests/fixtures/init.mp4')),fmp4Codecs:'avc1.42c00d,mp4a.40.2',пДанные:ab(fs.readFileSync('tests/fixtures/live'+(n%3)+'.m4s'))})}
 setTimeout(async()=>{
@@ -27,6 +37,34 @@ setTimeout(async()=>{
  assert.ok(results[5].пДанные.мбМедиасегмент); assert.equal(results[6].лРазрыв,true);
  const first=results[1].пДанные;
  fs.writeFileSync('tests/fixtures/processed.mp4',Buffer.concat([Buffer.from(first.мбСегментИнициализации),Buffer.from(first.мбМедиасегмент)]));
+ // Fail both during compilation's queued-message drain and after compilation.
+ // A duplicate type-3 message would bypass the player's asynchronous offline check.
+ for(const queued of [true,false]){
+  const worker=createWorker();
+  if(!queued) await waitFor(()=>compiled(worker));
+  worker.context.onmessage({data:{чНомер:1,чДлительность:2,лРазрыв:true,
+   fmp4Init:new ArrayBuffer(1),пДанные:new ArrayBuffer(1)}});
+  await waitFor(()=>worker.context.onmessage===null);
+  assert.deepEqual(worker.messages.filter(m=>m[0]===3||m[0]===4),[[4,'J_FMP4_UNSUPPORTED']]);
+ }
+ // Unexpected exceptions, including undefined, must still produce diagnostics.
+ for(const unexpected of [new Error('unexpected worker failure'),undefined]){
+  const worker=createWorker();
+  await waitFor(()=>compiled(worker));
+  let firstRead=true;
+  const data={чНомер:1};
+  Object.defineProperty(data,'пДанные',{get(){
+   if(firstRead){firstRead=false;throw unexpected}
+   return null;
+  }});
+  worker.context.onmessage({data});
+  const failures=worker.messages.filter(m=>m[0]===3||m[0]===4);
+  assert.equal(failures.length,1);
+  assert.equal(failures[0][0],3);
+  assert.match(failures[0][1],unexpected ? /unexpected worker failure/ : /\[typeof undefined\] undefined/);
+  assert.equal(worker.context.onmessage,null);
+ }
  console.log('PASS: actual worker compilation, fMP4 continuity/discontinuity, fMP4 → MPEG-TS → fMP4, original TS transmuxing');
+ console.log('PASS: queued and immediate fMP4 failures report once; unexpected Error and undefined retain diagnostics');
  }catch(e){console.error(e);console.error(messages.filter(m=>m[0]===3||m[0]===4));process.exitCode=1}
 },100);

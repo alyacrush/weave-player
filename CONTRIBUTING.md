@@ -25,6 +25,7 @@ directory. Set `PLAYWRIGHT_MODULE` to the absolute path of the installed
 
 ```sh
 node tests/player-navigation.cjs
+node tests/channel-menu.cjs
 WEAVE_TEST_BROWSER=firefox node tests/playback.cjs
 ```
 
@@ -38,3 +39,21 @@ this behavior.
 The proxy prototype and its research remain in the draft
 [Firefox quality proxy PR](https://github.com/alyacrush/weave-player/pull/2).
 Resume that work separately from Firefox maintenance.
+
+## Saved settings
+
+Keep the Gecko ID `weave-player@alyacrush` and use `storage.local` for profile
+preferences. Browser extension updates retain this storage. Removing the
+extension or using a different Firefox profile is not an update.
+
+Add settings with safe defaults. Keep existing keys, types and valid values;
+when a key must change, migrate its value explicitly. Never clear profile
+storage because the extension version or settings schema changed. Preserve
+unknown keys so a newer version's preferences and local channel history survive.
+Repair an invalid known value on its own. Storage clearing is reserved for an
+explicit user reset or import action.
+
+Run `tests/settings-migration.cjs` when changing persistence. Cover previous,
+current, missing and future schema markers, custom theme values, navigation
+placement, unrelated keys and channel history. Keep navigation choices in
+settings exports; history must stay out of those exports and diagnostics.
