@@ -30,6 +30,8 @@ Use **Customize menu** in **Twitch sections**, or the player settings, to place
 each Twitch link in the main menu, keep it in the submenu, or hide it. Your
 choices are stored in this Firefox profile and retained when Weave updates.
 The menu keeps the colors and transparency of your selected player theme.
+Avatar dots show live, offline or unknown status. Checks happen when the menu
+opens, only for visible channels, with a three-minute cache and no background polling.
 
 On the standalone page, Weave remembers the dark theme selected in the Twitch
 chat settings when you close chat or open another channel.

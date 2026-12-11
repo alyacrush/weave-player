@@ -78,3 +78,7 @@ body[data-состояние="1"] .weave-caption-loading,body[data-состоя�
 .weave-navigation-setting {display:flex;flex-direction:column;gap:.25rem;margin:.5rem;font:inherit;white-space:normal}
 .weave-navigation-setting select {width:100%;min-width:0;font:inherit}
 .weave-navigation-help {margin:.5rem;font:inherit;white-space:normal}
+
+.weave-channel-status {position:absolute;right:3px;top:3px;width:10px;height:10px;box-sizing:border-box;border:2px solid rgba(var(--сЦветФона),1);border-radius:50%;pointer-events:none;background:transparent;box-shadow:0 0 0 1px currentColor;opacity:.55}
+.weave-channel-status[data-state=live] {background:#38c878;opacity:1}
+.weave-channel-status[data-state=offline] {background:#929292;opacity:1}

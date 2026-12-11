@@ -36,12 +36,12 @@ context.chat.ПереключитьСостояниеПанели();context.chat
 callback({'лЗатемнитьЧат':true});assert.equal(frame.isConnected,false);
 // Only owned standalone chat frames can write the setting.
 const listeners=[],writes=[];
-const bg=vm.createContext({URL,WeaveChannelHistory:require('../addon/channel-history.js'),
+const bg=vm.createContext({URL,WeaveChannelHistory:require('../addon/channel-history.js'),WeaveChannelStatus:require('../addon/channel-status.js'),fetch:()=>{throw Error('unexpected fetch')},
  chrome:{webRequest:{OnBeforeSendHeadersOptions:{},onBeforeSendHeaders:{addListener:()=>{}},onHeadersReceived:{addListener:()=>{}}},
  runtime:{getURL:path=>'moz-extension://weave/'+path,getManifest:()=>({permissions:[]}),onMessage:{addListener:fn=>listeners.push(fn)}},
  storage:{local:{set:(value,fn)=>{writes.push(value);fn()}}}}});
 vm.runInContext(fs.readFileSync('addon/background.js','utf8'),bg);
-const listener=listeners.at(-1),message={type:'weave-chat-theme',dark:true};
+const listener=(message,sender)=>listeners.forEach(fn=>fn(message,sender,()=>{})),message={type:'weave-chat-theme',dark:true};
 const sender={frameId:1,tab:{url:'moz-extension://weave/player.html?channel=alice'},url:'https://www.twitch.tv/popout/alice/chat?weave-chat=1'};
 listener(message,sender);assert.equal(writes.length,1);assert.equal(writes[0].лЗатемнитьЧат,true);
 for(const bad of [{...sender,frameId:0},{...sender,tab:{url:'https://www.twitch.tv/alice'}},{...sender,url:'https://www.twitch.tv/popout/alice/chat'},{...sender,url:'https://evil.invalid/popout/alice/chat?weave-chat=1'}])listener(message,bad);

@@ -1,0 +1,28 @@
+const assert=require('node:assert/strict');
+const S=require('../addon/channel-status.js');
+(async()=>{
+ let now=1000,calls=[],resolve;
+ const cache=S.create({now:()=>now,fetchStatuses:async names=>{calls.push(names);await new Promise(done=>resolve=done);return Object.fromEntries(names.map(name=>[name,name==='alice'?'live':'offline']))}});
+ const first=cache.get(['alice','bob','alice']),second=cache.get(['bob','alice']);
+ await new Promise(done=>setImmediate(done));assert.equal(calls.length,1);assert.deepEqual(calls[0],['alice','bob']);resolve();
+ assert.equal((await first).alice.state,'live');assert.equal((await second).bob.state,'offline');
+ now+=S.ttl-1;await cache.get(['alice','bob']);assert.equal(calls.length,1);
+ now++;const expired=cache.get(['alice']);await new Promise(done=>setImmediate(done));assert.equal(calls.length,2);resolve();await expired;
+ await assert.rejects(cache.get(['../bad']));await assert.rejects(cache.get(Array(S.maxBatch+1).fill('alice')));await cache.get([]);assert.equal(calls.length,2);
+ let failures=0;
+ const unavailable=S.create({now:()=>now,fetchStatuses:async()=>{failures++;throw Error('network')}});
+ assert.equal((await unavailable.get(['alice'])).alice.state,'unknown');await unavailable.get(['alice']);await unavailable.get(['another']);assert.equal(failures,1);
+ now+=S.retryDelay;await unavailable.get(['alice']);assert.equal(failures,2);
+ let request;
+ const query=S.twitchFetch(async(url,options)=>{request={url,options};return{ok:true,json:async()=>({data:{c0:{stream:{id:'1'}},c1:{stream:null},c2:{stream:null},c3:null},errors:[{path:['c2','stream']}]})}});
+ const result=await query(['alice','bob','charlie','deleted']);assert.deepEqual(result,{alice:'live',bob:'offline'});
+ assert.equal(request.options.credentials,'omit');assert.equal(request.options.cache,'no-store');assert.ok(!request.options.headers.Authorization);assert.ok(!request.options.headers['X-Device-ID']);
+ assert.equal(request.url,'https://gql.twitch.tv/gql');assert.equal(JSON.parse(request.options.body).query.match(/:user\(/g).length,4);
+ await assert.rejects(query(['alice"bad']));
+ let requests=0;
+ const bounded=S.create({now:()=>now,fetchStatuses:async names=>{requests++;return Object.fromEntries(names.map(name=>[name,'live']))}});
+ for(let i=0;i<S.maxCache+1;i++)await bounded.get(['channel'+i]);
+ await bounded.get(['channel0']);assert.equal(requests,S.maxCache+2);
+ const noIntervals=require('fs').readFileSync('addon/channel-status.js','utf8');assert.ok(!noIntervals.includes('setInterval('));
+ console.log('PASS: batch dedupe, cross-tab cache, exact TTL, failure cooldown, bounded retention, anonymous request and partial-error handling');
+})().catch(error=>{console.error(error);process.exitCode=1});

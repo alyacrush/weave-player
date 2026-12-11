@@ -109,3 +109,13 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 		!/^\/popout\/[a-z0-9_]+\/chat$/.test(address.pathname) || address.searchParams.get('weave-chat') !== '1') return;
 	chrome.storage.local.set({'лЗатемнитьЧат': message.dark}, () => { chrome.runtime.lastError; });
 });
+
+
+// Shared, bounded RAM cache. It has no interval or persistent storage writes.
+const channelStatus = WeaveChannelStatus.create({fetchStatuses: WeaveChannelStatus.twitchFetch()});
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+	if (!message || message.type !== 'weave-channel-status') return;
+	if (!sender.url || sender.url.split(/[?#]/, 1)[0] !== chrome.runtime.getURL('player.html')) return;
+	channelStatus.get(message.logins).then(statuses => reply({statuses}), () => reply({error: true}));
+	return true;
+});

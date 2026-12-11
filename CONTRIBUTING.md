@@ -57,3 +57,21 @@ Run `tests/settings-migration.cjs` when changing persistence. Cover previous,
 current, missing and future schema markers, custom theme values, navigation
 placement, unrelated keys and channel history. Keep navigation choices in
 settings exports; history must stay out of those exports and diagnostics.
+
+## Channel status performance
+
+The dedicated workflow compares actual menu and background scripts against
+Firefox 2026.12.11.4 in isolated headless Firefox process trees. Run locally with
+Playwright 1.62.1, its Firefox browser, ffmpeg and Linux /proc available:
+
+```sh
+WEAVE_BENCH_BASELINE=/path/to/2026.12.11.4 node tests/channel-status-bench.cjs
+node tests/channel-status-live.cjs
+```
+
+The fixture mocks extension messaging/storage and Twitch HTTP, and uses the same
+200-channel synthetic history and 320x180 video for both builds. It measures
+feature overhead, not the full Twitch website or a user profile. RSS sums
+resident sets and can double-count shared pages. CPU percentages refer to one
+core. The separate anonymous live probe records actual endpoint compatibility;
+an unavailable external service is not a deterministic test failure.
