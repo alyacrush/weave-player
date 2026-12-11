@@ -1259,5 +1259,20 @@
   },
   "W_MENU_BACK": {
     "message": "Back"
+  },
+  "W_MENU_CUSTOMIZE": {
+    "message": "Customize menu"
+  },
+  "W_MENU_CUSTOMIZE_HELP": {
+    "message": "Choose where each Twitch link appears. Your choices stay in this Firefox profile after updates."
+  },
+  "W_MENU_PLACE_MAIN": {
+    "message": "Main menu"
+  },
+  "W_MENU_PLACE_SUBMENU": {
+    "message": "Twitch sections"
+  },
+  "W_MENU_PLACE_HIDDEN": {
+    "message": "Hidden"
   }
 }

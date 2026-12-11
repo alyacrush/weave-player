@@ -34,6 +34,11 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   },messages);
   await page.addScriptTag({content:menuCode});
   await page.addScriptTag({content:fs.readFileSync('addon/channel-menu.js','utf8')});
+  await page.addScriptTag({content:fs.readFileSync('addon/menu-navigation.js','utf8')});
+  await page.evaluate(()=>{
+   for(const [,key,,value] of WeaveMenuNavigation.links)Test.settings[key]=value;
+   WeaveMenuNavigation.start({settings:{Получить:key=>Test.settings[key],Изменить:(key,value)=>Test.settings[key]=value},events:м_События,text:testText,reposition:()=>м_Меню.расположитьМеню()});
+  });
   await page.evaluate(()=>WeaveChannelMenu.start({settings:{Получить:key=>Test.settings[key],Изменить:(key,value)=>Test.settings[key]=value},events:м_События,text:testText,reposition:()=>{Test.repositions++;м_Меню.расположитьМеню()}}));
   await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new Event('playing')));
   await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new Event('playing')));
@@ -54,10 +59,10 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
    const result=await page.evaluate(()=>{
     const menu=document.getElementById('главноеменю'),rail=document.getElementById('weave-channel-rail'),rect=menu.getBoundingClientRect(),rows=[...document.querySelectorAll('.weave-channel-row')];
     const main=document.getElementById('weave-menu-main'),actions=[...main.querySelectorAll('.меню-пункт')];
-    return {heights:actions.map(node=>node.getBoundingClientRect().height),labels:actions.map(node=>{const rect=node.querySelector('.меню-текст').getBoundingClientRect();const row=node.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,rowTop:row.top,rowBottom:row.bottom}}),help:document.querySelector('#открытьсправку .меню-клавиши').getBoundingClientRect().toJSON(),scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/52)),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
+    return {iconCounts:actions.map(node=>node.querySelectorAll('.меню-значок').length),labelCounts:actions.map(node=>node.querySelectorAll('.меню-текст').length),heights:actions.map(node=>node.getBoundingClientRect().height),labels:actions.map(node=>{const rect=node.querySelector('.меню-текст').getBoundingClientRect();const row=node.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,rowTop:row.top,rowBottom:row.bottom}}),help:document.querySelector('#открытьсправку .меню-клавиши').getBoundingClientRect().toJSON(),scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/52)),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
    });
    assert.ok(result.scrollWidth<=result.clientWidth+1,JSON.stringify(result));
-   assert.equal(result.heights.length,9);assert.equal(new Set(result.heights).size,1);
+   assert.equal(result.heights.length,9);assert.ok(result.iconCounts.every(count=>count===1));assert.ok(result.labelCounts.every(count=>count===1));assert.equal(new Set(result.heights).size,1);
    for(const label of result.labels)assert.ok(label.top>=label.rowTop&&label.bottom<=label.rowBottom,'text must fit its own row');
    assert.ok(result.help.width>10&&result.help.height<25,'F1 must remain on one line');
    if(size.height>400)assert.ok(result.bottom-result.top<=380,'main menu must stay compact');
@@ -94,6 +99,21 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
    },color);
    assert.equal(theme.menu,theme.original);assert.ok(theme.menu.includes('0.65'));
   }
+  // Every secondary item, including copy actions, can be moved to the main menu.
+  await page.locator('#weave-twitch-menu').click();
+  await page.locator('#weave-customize-menu').click();
+  for(const id of await page.evaluate(()=>WeaveMenuNavigation.links.map(([id])=>id))) {
+   await page.locator('#weave-popup-navigation-settings-'+id).selectOption('2');
+   assert.equal(await page.locator('#weave-main-links [data-weave-navigation="'+id+'"]').count(),1);
+  }
+  await page.locator('#weave-popup-navigation-settings-allChannels').selectOption('0');
+  assert.equal(await page.locator('[data-weave-navigation="allChannels"]').isVisible(),false);
+  assert.equal(await page.locator('#weave-settings-navigation-settings-allChannels').inputValue(),'0');
+  await page.locator('#weave-back-customize').press('Escape');
+  assert.equal(await page.locator('#weave-menu-twitch').isVisible(),true);
+  await page.locator('#weave-back-twitch').click();
+  assert.equal(await page.locator('#weave-main-links [data-weave-navigation="following"]').isVisible(),true);
+  assert.equal(await page.locator('#weave-main-links [data-weave-navigation="copyStream"]').isVisible(),true);
   // Metadata for the playing channel must not overwrite another channel when pinning it.
   await page.evaluate(()=>Test.events['twitch-полученыметаданныеканала'].forEach(fn=>fn({сИмя:'Alice updated'})));
   await page.waitForTimeout(50);

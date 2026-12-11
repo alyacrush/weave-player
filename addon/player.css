@@ -74,3 +74,7 @@ body[data-состояние="8"].weave-paused .weave-replay-pause {display:bloc
 body[data-состояние="1"] .weave-playback-caption,body[data-состояние="2"] .weave-playback-caption,body[data-состояние="4"] .weave-playback-caption,body[data-состояние="5"] .weave-playback-caption,body[data-состояние="3"] .weave-playback-caption,body[data-состояние="7"] .weave-playback-caption,body[data-состояние="8"].weave-paused .weave-playback-caption {display:block}
 body[data-состояние="1"] .weave-caption-loading,body[data-состояние="2"] .weave-caption-loading,body[data-состояние="4"] .weave-caption-loading,body[data-состояние="5"] .weave-caption-loading,body[data-состояние="3"] .weave-caption-ended,body[data-состояние="7"] .weave-caption-stopped,body[data-состояние="8"].weave-paused .weave-caption-paused {display:inline}
 @media(prefers-reduced-motion:reduce) {.анимацияинтерфейса .svg-busy {animation:none}}
+
+.weave-navigation-setting {display:flex;flex-direction:column;gap:.25rem;margin:.5rem;font:inherit;white-space:normal}
+.weave-navigation-setting select {width:100%;min-width:0;font:inherit}
+.weave-navigation-help {margin:.5rem;font:inherit;white-space:normal}

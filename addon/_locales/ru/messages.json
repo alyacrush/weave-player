@@ -1272,5 +1272,20 @@
   },
   "W_MENU_BACK": {
     "message": "Назад"
+  },
+  "W_MENU_CUSTOMIZE": {
+    "message": "Настроить меню"
+  },
+  "W_MENU_CUSTOMIZE_HELP": {
+    "message": "Выберите, где показывать ссылки Twitch. Настройки сохранятся в этом профиле Firefox после обновления."
+  },
+  "W_MENU_PLACE_MAIN": {
+    "message": "Основное меню"
+  },
+  "W_MENU_PLACE_SUBMENU": {
+    "message": "Разделы Twitch"
+  },
+  "W_MENU_PLACE_HIDDEN": {
+    "message": "Скрыть"
   }
 }

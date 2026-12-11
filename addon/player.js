@@ -1445,7 +1445,7 @@ const м_Меню = (() => {
 		}
 		расположитьМеню();
 		if (focus) {
-			const destination = name === 'main'
+			const destination = name === 'main' || previous === 'customize' && name === 'twitch'
 				? элМеню.querySelector(`[data-weave-panel-target="${previous}"]`)
 				: элМеню.querySelector(`[data-weave-menu-panel="${name}"] .меню-пункт`);
 			destination?.focus();
@@ -1463,8 +1463,9 @@ const м_Меню = (() => {
 		if ((event.key === 'Enter' || event.key === ' ') && event.target.closest('.меню-пункт')) {
 			event.stopPropagation(); return;
 		}
+		if (event.target.closest('select') && event.key !== 'Escape') { event.stopPropagation(); return; }
 		if (activePanel !== 'main' && (event.key === 'Escape' || event.key === 'ArrowLeft')) {
-			event.preventDefault(); event.stopPropagation(); showPanel('main', true);
+			event.preventDefault(); event.stopPropagation(); showPanel(activePanel === 'customize' ? 'twitch' : 'main', true);
 		} else if (event.key === 'ArrowRight' && event.target.closest('[data-weave-panel-target]')) {
 			event.preventDefault(); event.stopPropagation(); showPanel(event.target.closest('[data-weave-panel-target]').dataset.weavePanelTarget, true);
 		} else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -5559,6 +5560,7 @@ function ЗавершитьРаботу(лБыстро) {
 		window.addEventListener('beforeunload', ОбработатьВыгрузкуСтраницы);
 		м_Управление.Запустить();
 		WeaveChannelMenu.start({settings: м_Настройки, events: м_События, text: Текст, reposition: м_Меню.расположитьМеню});
+		WeaveMenuNavigation.start({settings: м_Настройки, events: м_События, text: Текст, reposition: м_Меню.расположитьМеню});
 		if (м_Проигрыватель.Запустить()) {
 			м_Список.Запустить();
 		} else {

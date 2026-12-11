@@ -26,6 +26,9 @@ watched channels. Click a star to pin a channel above the others. You can hide
 this column in settings. **Channel clips** opens the channel’s clips on Twitch
 with Weave disabled for that page. **All channels** stays in the main menu;
 other Twitch links are under **Twitch sections**, and news is under **About Weave**.
+Use **Customize menu** in **Twitch sections**, or the player settings, to place
+each Twitch link in the main menu, keep it in the submenu, or hide it. Your
+choices are stored in this Firefox profile and retained when Weave updates.
 The menu keeps the colors and transparency of your selected player theme.
 
 On the standalone page, Weave remembers the dark theme selected in the Twitch
