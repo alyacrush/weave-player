@@ -1,0 +1,46 @@
+name: Channel status performance
+on:
+  pull_request:
+    paths:
+      - 'addon/channel-status.js'
+      - 'addon/channel-menu.js'
+      - 'tests/channel-status-bench.cjs'
+      - 'tests/channel-status-live.cjs'
+      - '.github/workflows/channel-status-performance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  performance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: bb7562880ba41cd04f3e6680794333d9126b5a73
+          path: performance-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Probe anonymous Twitch status query
+        run: node tests/channel-status-live.cjs
+      - name: Install fixture remuxer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: Compare baseline and candidate in Firefox
+        run: |
+          npm install --prefix "$RUNNER_TEMP/weave-bench" --no-package-lock --no-audit --no-fund playwright@1.62.1
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/weave-bench/node_modules/playwright"
+          "$PLAYWRIGHT_MODULE/cli.js" install --with-deps firefox
+          node tests/channel-status-bench.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: channel-status-performance
+          path: dist/channel-status-*.json
+          retention-days: 14
+

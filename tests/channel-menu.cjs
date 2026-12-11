@@ -15,9 +15,10 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   await page.goto('https://weave.test/player.html?channel=alice');
   await page.addStyleTag({content:fs.readFileSync('addon/common.css','utf8')+'\n'+fs.readFileSync('addon/player.css','utf8')});
   await page.evaluate(catalog=>{
-   window.Test={records:Array.from({length:30},(_,i)=>({login:i===0?'alice':'channel'+i,name:i===0?'Alice':'Channel '+i,views:30-i,favorite:false,avatar:''})),settings:{showFrequentChannels:true},events:{},requests:[],repositions:0};
+   window.Test={records:Array.from({length:30},(_,i)=>({login:i===0?'alice':'channel'+i,name:i===0?'Alice':'Channel '+i,views:30-i,favorite:false,avatar:''})),settings:{showFrequentChannels:true},events:{},requests:[],repositions:0,statusRequests:0};
    window.chrome={runtime:{getURL:path=>'https://weave.test/'+path,sendMessage:(message,reply)=>{
     Test.requests.push(message);
+    if(message.type==='weave-channel-status'){Test.statusRequests++;setTimeout(()=>reply({statuses:Object.fromEntries(message.logins.map((login,i)=>[login,{state:i%2?'offline':'live',expiresAt:Date.now()+180000}]))}),20);return;}
     let row=Test.records.find(row=>row.login===message.login);
     if(message.action==='view') row.views++;
     if(message.action==='favorite') {row.favorite=message.favorite;if(message.name)row.name=message.name;Test.records.sort((a,b)=>Number(b.favorite)-Number(a.favorite)||b.views-a.views)}
@@ -44,6 +45,7 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new Event('playing')));
   await page.waitForFunction(()=>Test.requests.some(r=>r.action==='view'));
   assert.equal(await page.evaluate(()=>Test.requests.filter(r=>r.action==='view').length),1);
+  assert.equal(await page.evaluate(()=>Test.statusRequests),0,'closed menu must not check status');
   for(const locale of ['en','ru']) {
    await page.evaluate(catalog=>{
     Test.catalog=catalog;
@@ -76,6 +78,14 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   await page.evaluate(()=>document.body.classList.remove('ужатьглавноеменю'));
   await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new MouseEvent('contextmenu',{button:2,clientX:300,clientY:100,cancelable:true})));
   await page.waitForTimeout(100);
+  await page.waitForFunction(()=>document.querySelector('.weave-channel-status[data-state=live]'));
+  assert.ok(await page.locator('.weave-channel-status[data-state=offline]').count());
+  const statusBefore=await page.evaluate(()=>Test.statusRequests);
+  for(let i=0;i<3;i++) {
+   await page.evaluate(()=>Test.events['окно-закрыто-главноеменю'].forEach(fn=>fn()));
+   await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new MouseEvent('contextmenu',{button:2,clientX:300,clientY:100,cancelable:true})));
+  }
+  await page.waitForTimeout(50);assert.equal(await page.evaluate(()=>Test.statusRequests),statusBefore,'warm opens must reuse status cache');
   assert.equal(await page.locator('[data-weave-navigation=categories]').isVisible(),true);
   assert.equal(await page.locator('#weave-all-channels').isVisible(),false);
   assert.equal(await page.locator('#weave-all-channels').getAttribute('href'),'https://www.twitch.tv/directory/all');
@@ -133,4 +143,3 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   console.log('PASS: compact nine-row menu in English/Russian, no overlapping text, unbroken F1, original theme/opacity, submenus, All channels and history');
  } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});
-

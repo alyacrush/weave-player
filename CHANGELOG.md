@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.11.5
+
+- Show live/offline/unknown indicators on visible channel avatars. Check on menu open, batch requests and share a three-minute in-memory cache across player tabs. No periodic polling or disk writes for statuses.
+
 ## 2026.12.11.4
 
 - Reduce the player menu dimensions, text and avatars by about 12%. Keep original theme colors and opacity.

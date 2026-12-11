@@ -1,6 +1,6 @@
 # Weave privacy notes
 
-These notes describe the Firefox build 2026.12.11.2.
+These notes describe the Firefox build 2026.12.11.5.
 
 ## Watching a stream
 
@@ -24,6 +24,13 @@ favorite status. A view is counted when playback starts, once per player page.
 History is limited to 200 channels. Favorites appear first. Hiding the panel in
 settings does not stop recording or erase history. History is excluded from
 settings exports and diagnostic reports. Avatars load from Twitch image servers.
+
+When the player menu opens, Weave checks Twitch for the live status of visible
+channels. Only those channel logins are sent, without account cookies or an
+OAuth token. Results are kept in a bounded memory cache for three minutes and
+shared between player tabs. Failed checks remain unknown and have a short retry
+cooldown. There is no periodic background polling. Statuses are not written to
+disk. Hiding the avatar panel stops its status checks.
 
 Weave does not send channel history to a developer service.
 

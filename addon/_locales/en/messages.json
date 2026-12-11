@@ -1274,5 +1274,14 @@
   },
   "W_MENU_PLACE_HIDDEN": {
     "message": "Hidden"
+  },
+  "W_CHANNEL_LIVE": {
+    "message": "Live"
+  },
+  "W_CHANNEL_OFFLINE": {
+    "message": "Offline"
+  },
+  "W_CHANNEL_UNKNOWN": {
+    "message": "Status unknown"
   }
 }

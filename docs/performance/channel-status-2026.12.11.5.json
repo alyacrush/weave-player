@@ -1,0 +1,223 @@
+{
+  "report": {
+    "baselineCommit": "bb7562880ba41cd04f3e6680794333d9126b5a73",
+    "candidateCommit": "63c8954a7b2ab39f071d38e1e215e181074a2b29",
+    "method": "Six isolated Firefox process trees, three alternating paired samples; each has the same 200-channel synthetic history, muted looping 320x180 video, 5-second closed-menu interval and 40 warm opens. Actual menu/history/status/background scripts; extension messaging and storage boundary mocked. Twitch HTTP is a controlled 40ms fixture. RSS sums process resident sets and can double-count shared pages. CPU percent is percent of one core, not the whole machine. No full Twitch React page or user profile is measured. Timings use contextmenu to double requestAnimationFrame, not animation completion. Payload bytes exclude HTTP/TLS overhead.",
+    "environment": {
+      "node": "v22.23.5",
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "AMD EPYC 7763 64-Core Processor",
+      "logicalCores": 4,
+      "totalRamBytes": 16759431168,
+      "firefox": "153.0"
+    },
+    "summary": {
+      "before": {
+        "coldPaintMs": 14,
+        "badgeReadyMs": null,
+        "warmMedianMs": 24,
+        "warmP95Ms": 32,
+        "idleCpuMs": 590,
+        "idleCpuOneCorePercent": 11.252344487003533,
+        "idleRssMedianBytes": 1094090752,
+        "idleRssPeakBytes": 1094606848,
+        "burstCpuMs": 2060,
+        "domNodes": 187,
+        "concurrentRequests": 0,
+        "visibleAvatars": 6,
+        "coldNetwork": {
+          "requests": 0,
+          "requestBytes": 0,
+          "responseBytes": 0
+        }
+      },
+      "after": {
+        "coldPaintMs": 13,
+        "badgeReadyMs": 115.74594200000138,
+        "warmMedianMs": 27,
+        "warmP95Ms": 32,
+        "idleCpuMs": 600,
+        "idleCpuOneCorePercent": 11.406369892056889,
+        "idleRssMedianBytes": 1076801536,
+        "idleRssPeakBytes": 1078157312,
+        "burstCpuMs": 2100,
+        "domNodes": 193,
+        "concurrentRequests": 1,
+        "visibleAvatars": 6,
+        "coldNetwork": {
+          "requests": 1,
+          "requestBytes": 278,
+          "responseBytes": 199
+        }
+      }
+    },
+    "samples": [
+      {
+        "label": "before",
+        "round": 1,
+        "browser": "153.0",
+        "coldPaintMs": 14,
+        "badgeReadyMs": null,
+        "warmMedianMs": 24,
+        "warmP95Ms": 32,
+        "idleCpuMs": 590,
+        "idleWallMs": 5243.351736,
+        "idleCpuOneCorePercent": 11.252344487003533,
+        "idleRssMedianBytes": 1094541312,
+        "idleRssPeakBytes": 1094852608,
+        "burstCpuMs": 2110,
+        "burstWallMs": 2090.916095999999,
+        "domNodes": 187,
+        "coldNetwork": {
+          "requests": 0,
+          "requestBytes": 0,
+          "responseBytes": 0
+        },
+        "closedRequests": 0,
+        "warmRequests": 0,
+        "concurrentRequests": 0,
+        "visibleAvatars": 6
+      },
+      {
+        "label": "after",
+        "round": 1,
+        "browser": "153.0",
+        "coldPaintMs": 11,
+        "badgeReadyMs": 115.74594200000138,
+        "warmMedianMs": 27,
+        "warmP95Ms": 31,
+        "idleCpuMs": 630,
+        "idleWallMs": 5254.597313999999,
+        "idleCpuOneCorePercent": 11.98950104742508,
+        "idleRssMedianBytes": 1076801536,
+        "idleRssPeakBytes": 1078157312,
+        "burstCpuMs": 2140,
+        "burstWallMs": 2067.985162000001,
+        "domNodes": 193,
+        "coldNetwork": {
+          "requests": 1,
+          "requestBytes": 278,
+          "responseBytes": 199
+        },
+        "closedRequests": 0,
+        "warmRequests": 0,
+        "concurrentRequests": 1,
+        "visibleAvatars": 6
+      },
+      {
+        "label": "after",
+        "round": 2,
+        "browser": "153.0",
+        "coldPaintMs": 14,
+        "badgeReadyMs": 117.28982000000178,
+        "warmMedianMs": 27,
+        "warmP95Ms": 32,
+        "idleCpuMs": 600,
+        "idleWallMs": 5260.218682000002,
+        "idleCpuOneCorePercent": 11.406369892056889,
+        "idleRssMedianBytes": 1072152576,
+        "idleRssPeakBytes": 1072488448,
+        "burstCpuMs": 2100,
+        "burstWallMs": 2013.778747000004,
+        "domNodes": 193,
+        "coldNetwork": {
+          "requests": 1,
+          "requestBytes": 278,
+          "responseBytes": 199
+        },
+        "closedRequests": 0,
+        "warmRequests": 0,
+        "concurrentRequests": 1,
+        "visibleAvatars": 6
+      },
+      {
+        "label": "before",
+        "round": 2,
+        "browser": "153.0",
+        "coldPaintMs": 12,
+        "badgeReadyMs": null,
+        "warmMedianMs": 24,
+        "warmP95Ms": 32,
+        "idleCpuMs": 610,
+        "idleWallMs": 5268.142119999997,
+        "idleCpuOneCorePercent": 11.579034621791873,
+        "idleRssMedianBytes": 1094090752,
+        "idleRssPeakBytes": 1094606848,
+        "burstCpuMs": 2030,
+        "burstWallMs": 1950.873652000002,
+        "domNodes": 187,
+        "coldNetwork": {
+          "requests": 0,
+          "requestBytes": 0,
+          "responseBytes": 0
+        },
+        "closedRequests": 0,
+        "warmRequests": 0,
+        "concurrentRequests": 0,
+        "visibleAvatars": 6
+      },
+      {
+        "label": "before",
+        "round": 3,
+        "browser": "153.0",
+        "coldPaintMs": 14,
+        "badgeReadyMs": null,
+        "warmMedianMs": 23,
+        "warmP95Ms": 42,
+        "idleCpuMs": 580,
+        "idleWallMs": 5269.621244999995,
+        "idleCpuOneCorePercent": 11.006483635808262,
+        "idleRssMedianBytes": 1079750656,
+        "idleRssPeakBytes": 1080242176,
+        "burstCpuMs": 2060,
+        "burstWallMs": 1981.9724360000037,
+        "domNodes": 187,
+        "coldNetwork": {
+          "requests": 0,
+          "requestBytes": 0,
+          "responseBytes": 0
+        },
+        "closedRequests": 0,
+        "warmRequests": 0,
+        "concurrentRequests": 0,
+        "visibleAvatars": 6
+      },
+      {
+        "label": "after",
+        "round": 3,
+        "browser": "153.0",
+        "coldPaintMs": 13,
+        "badgeReadyMs": 114.59321500000078,
+        "warmMedianMs": 24,
+        "warmP95Ms": 42,
+        "idleCpuMs": 540,
+        "idleWallMs": 5272.589820000008,
+        "idleCpuOneCorePercent": 10.241646295937338,
+        "idleRssMedianBytes": 1096314880,
+        "idleRssPeakBytes": 1096728576,
+        "burstCpuMs": 2050,
+        "burstWallMs": 1966.6647729999968,
+        "domNodes": 193,
+        "coldNetwork": {
+          "requests": 1,
+          "requestBytes": 278,
+          "responseBytes": 199
+        },
+        "closedRequests": 0,
+        "warmRequests": 0,
+        "concurrentRequests": 1,
+        "visibleAvatars": 6
+      }
+    ]
+  },
+  "probe": {
+    "checkedAt": "2026-12-11T01:04:39.905Z",
+    "supported": true,
+    "requestBytes": 118,
+    "responseBytes": 171,
+    "httpStatus": 200,
+    "elapsedMs": 151.226222,
+    "validStates": 2
+  }
+}

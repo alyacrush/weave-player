@@ -11,7 +11,41 @@ const WeaveChannelMenu = (() => {
 		const toggle = document.getElementById('weave-show-channels');
 		const clips = document.getElementById('weave-channel-clips');
 		clips.href = `https://www.twitch.tv/${login}/clips?weave=0`;
-		let records = [], metadata = {}, counted = false, sequence = 0;
+		let records = [], metadata = {}, counted = false, sequence = 0, menuOpen = false;
+		const statuses = new Map(), statusPending = new Set();
+		function stateFor(login) {
+			const value = statuses.get(login);
+			return value && value.expiresAt > Date.now() ? value.state : 'unknown';
+		}
+		function updateStatuses() {
+			for (const item of list.children) {
+				const state = stateFor(item.dataset.login), link = item.querySelector('.weave-channel-link');
+				item.querySelector('.weave-channel-status').dataset.state = state;
+				const title = item.dataset.caption + ' · ' + text('W_CHANNEL_' + state.toUpperCase());
+				link.title = title; link.setAttribute('aria-label', title);
+			}
+		}
+		function refreshStatuses() {
+			if (!menuOpen || rail.hidden) return;
+			const logins = [...list.children].map(item => item.dataset.login).filter(login => {
+				const value = statuses.get(login);
+				return !statusPending.has(login) && (!value || value.expiresAt <= Date.now());
+			}).slice(0, 32);
+			if (!logins.length) return;
+			for (const login of logins) statusPending.add(login);
+			chrome.runtime.sendMessage({type: 'weave-channel-status', logins}, reply => {
+				const error = chrome.runtime.lastError, now = Date.now();
+				for (const login of logins) {
+					statusPending.delete(login);
+					const value = !error && reply?.statuses?.[login];
+					statuses.delete(login);
+					statuses.set(login, value && ['live', 'offline', 'unknown'].includes(value.state) && Number.isFinite(value.expiresAt)
+						? value : {state: 'unknown', expiresAt: now + 30000});
+				}
+				while (statuses.size > 200) statuses.delete(statuses.keys().next().value);
+				if (menuOpen) updateStatuses();
+			});
+		}
 		function request(action, extra = {}) {
 			const serial = ++sequence;
 			return new Promise(resolve => chrome.runtime.sendMessage({type: 'weave-channel-history', action, login, ...(extra.login && extra.login !== login ? {} : metadata), ...extra}, reply => {
@@ -34,6 +68,8 @@ const WeaveChannelMenu = (() => {
 				for (const row of records.slice(0, count)) {
 					const item = document.createElement('div');
 					item.className = 'weave-channel-row';
+					item.dataset.login = row.login;
+					item.dataset.caption = `${row.name} · ${text('W_CHANNEL_VIEWS', String(row.views))}`;
 					const link = document.createElement('a');
 					link.className = 'weave-channel-link';
 					link.href = window.top !== window ? 'https://www.twitch.tv/' + row.login : chrome.runtime.getURL('player.html') + '?channel=' + row.login;
@@ -48,10 +84,13 @@ const WeaveChannelMenu = (() => {
 					star.title = text(row.favorite ? 'W_CHANNEL_UNPIN' : 'W_CHANNEL_PIN');
 					star.setAttribute('aria-label', `${row.name}: ${star.title}`); star.setAttribute('aria-pressed', String(row.favorite));
 					star.addEventListener('click', event => { event.stopPropagation(); request('favorite', {login: row.login, favorite: !row.favorite}); });
-					item.append(link, star); list.append(item);
+					const badge = document.createElement('span'); badge.className = 'weave-channel-status'; badge.setAttribute('aria-hidden', 'true');
+					item.append(link, star, badge); list.append(item);
 				}
 			}
+			updateStatuses();
 			reposition();
+			refreshStatuses();
 		}
 		pin.addEventListener('click', () => request('favorite', {favorite: !records.find(row => row.login === login)?.favorite}));
 		toggle.checked = settings.Получить('showFrequentChannels');
@@ -64,7 +103,15 @@ const WeaveChannelMenu = (() => {
 		document.getElementById('глаз').addEventListener('playing', () => {
 			if (!counted) { counted = true; request('view').then(ok => { if (!ok) counted = false; }); }
 		});
-		events.ДобавитьОбработчик('окно-открыто-главноеменю', () => request('list'));
+		events.ДобавитьОбработчик('окно-открыто-главноеменю', () => { menuOpen = true; request('list'); });
+		events.ДобавитьОбработчик('окно-закрыто-главноеменю', () => { menuOpen = false; });
+		events.ДобавитьОбработчик('twitch-полученыметаданныетрансляции', data => {
+			if (data.сТипТрансляции !== 'прямая' && data.сТипТрансляции !== 'повтор') return;
+			statuses.delete(login);
+			statuses.set(login, {state: 'live', expiresAt: Date.now() + 180000});
+			while (statuses.size > 200) statuses.delete(statuses.keys().next().value);
+			if (menuOpen) updateStatuses();
+		});
 		new ResizeObserver(render).observe(rail);
 		chrome.storage.onChanged.addListener((changes, area) => {
 			if (area === 'local' && changes.weaveChannelHistory) request('list');
