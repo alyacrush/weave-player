@@ -24,7 +24,9 @@ the selected mode. In **Off** mode, Twitch keeps its own player.
 Right-click the video to open the player menu. The left column shows frequently
 watched channels. Click a star to pin a channel above the others. You can hide
 this column in settings. **Channel clips** opens the channel’s clips on Twitch
-with Weave disabled for that page.
+with Weave disabled for that page. **All channels** stays in the main menu;
+other Twitch links are under **Twitch sections**, and news is under **About Weave**.
+The menu keeps the colors and transparency of your selected player theme.
 
 On the standalone page, Weave remembers the dark theme selected in the Twitch
 chat settings when you close chat or open another channel.

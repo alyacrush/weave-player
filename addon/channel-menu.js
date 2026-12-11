@@ -23,7 +23,8 @@ const WeaveChannelMenu = (() => {
 		function render() {
 			const current = records.find(row => row.login === login);
 			const pinned = !!current?.favorite;
-			pin.textContent = text(pinned ? 'W_CHANNEL_UNPIN' : 'W_CHANNEL_PIN');
+			pin.querySelector('.меню-текст').textContent = text(pinned ? 'W_CHANNEL_UNPIN' : 'W_CHANNEL_PIN');
+			pin.title = text(pinned ? 'W_CHANNEL_UNPIN' : 'W_CHANNEL_PIN');
 			pin.setAttribute('aria-pressed', String(pinned));
 			rail.hidden = !settings.Получить('showFrequentChannels') || !records.length;
 			list.replaceChildren();

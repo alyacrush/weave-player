@@ -1229,10 +1229,10 @@
     "message": "Просмотров: $1"
   },
   "W_CHANNEL_PIN": {
-    "message": "★ Добавить канал в избранное"
+    "message": "Добавить в избранное"
   },
   "W_CHANNEL_UNPIN": {
-    "message": "★ Убрать канал из избранного"
+    "message": "Убрать из избранного"
   },
   "W_CHANNEL_CLIPS": {
     "message": "Клипы канала"
@@ -1254,5 +1254,23 @@
   },
   "W_STATE_PAUSED": {
     "message": "Пауза"
+  },
+  "W_MENU_REWATCH": {
+    "message": "Запись трансляции"
+  },
+  "W_MENU_ALL_CHANNELS": {
+    "message": "Все каналы"
+  },
+  "W_MENU_TWITCH": {
+    "message": "Разделы Twitch"
+  },
+  "W_MENU_ABOUT": {
+    "message": "О Weave"
+  },
+  "W_MENU_HELP": {
+    "message": "Помощь"
+  },
+  "W_MENU_BACK": {
+    "message": "Назад"
   }
 }

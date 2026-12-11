@@ -28,6 +28,7 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
    window.м_Окно={открыть:()=>{document.getElementById('главноеменю').classList.add('окнооткрыто');for(const fn of Test.events['окно-открыто-главноеменю']||[])fn()},переключить:()=>{},закрыть:()=>{}};
    Test.catalog=catalog;window.testText=(key,value)=>Test.catalog[key]?.message.replace('$1',value)||key;
    document.body.hidden=false;document.body.dataset['состояние']='6';
+   for(const [key,value] of Object.entries({'--сЦветФона':'24,24,27','--сЦветГрадиента':'255,255,255','--сЦветКнопок':'235,235,235','--сЦветЗаголовка':'210,210,210','--сЦветВыделения':'100,230,190','--чНепрозрачностьОкна':'.65'}))document.documentElement.style.setProperty(key,value);
    document.getElementById('weave-channel-list').setAttribute('aria-label','Frequent channels');
    for(const node of document.querySelectorAll('[data-i18n]')) {const key=node.getAttribute('data-i18n').split('^')[0];if(key&&catalog[key])node.textContent=catalog[key].message}
   },messages);
@@ -52,9 +53,14 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
    await page.waitForTimeout(100);
    const result=await page.evaluate(()=>{
     const menu=document.getElementById('главноеменю'),rail=document.getElementById('weave-channel-rail'),rect=menu.getBoundingClientRect(),rows=[...document.querySelectorAll('.weave-channel-row')];
-    return {scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/52)),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
+    const main=document.getElementById('weave-menu-main'),actions=[...main.querySelectorAll('.меню-пункт')];
+    return {heights:actions.map(node=>node.getBoundingClientRect().height),labels:actions.map(node=>{const rect=node.querySelector('.меню-текст').getBoundingClientRect();const row=node.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,rowTop:row.top,rowBottom:row.bottom}}),help:document.querySelector('#открытьсправку .меню-клавиши').getBoundingClientRect().toJSON(),scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/52)),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
    });
    assert.ok(result.scrollWidth<=result.clientWidth+1,JSON.stringify(result));
+   assert.equal(result.heights.length,9);assert.equal(new Set(result.heights).size,1);
+   for(const label of result.labels)assert.ok(label.top>=label.rowTop&&label.bottom<=label.rowBottom,'text must fit its own row');
+   assert.ok(result.help.width>10&&result.help.height<25,'F1 must remain on one line');
+   if(size.height>400)assert.ok(result.bottom-result.top<=380,'main menu must stay compact');
    assert.equal(new Set(result.fonts).size,1,'menu actions must share the same font');
    assert.ok(result.count>0);assert.equal(result.count,result.expected);
    assert.ok(result.left>=-1&&result.top>=-1&&result.right<=result.width+1&&result.bottom<=result.height+1,JSON.stringify(result));
@@ -65,6 +71,29 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   await page.evaluate(()=>document.body.classList.remove('ужатьглавноеменю'));
   await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new MouseEvent('contextmenu',{button:2,clientX:300,clientY:100,cancelable:true})));
   await page.waitForTimeout(100);
+  assert.equal(await page.locator('#weave-all-channels').isVisible(),true);
+  assert.equal(await page.locator('#weave-all-channels').getAttribute('href'),'https://www.twitch.tv/directory/all');
+  await page.evaluate(()=>{Test.globalEnter=0;document.addEventListener('keydown',event=>{if(event.key==='Enter')Test.globalEnter++})});
+  await page.locator('#weave-twitch-menu').press('Enter');
+  assert.equal(await page.evaluate(()=>Test.globalEnter),0);
+  assert.equal(await page.locator('#weave-menu-twitch').isVisible(),true);
+  assert.equal(await page.locator('#weave-twitch-menu').getAttribute('aria-expanded'),'true');
+  await page.locator('#weave-back-twitch').press('Escape');
+  assert.equal(await page.locator('#weave-menu-main').isVisible(),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'weave-twitch-menu');
+  await page.locator('#weave-about-menu').press('ArrowRight');
+  assert.equal(await page.locator('#открытьновости2').isVisible(),true);
+  await page.locator('#weave-back-about').click();
+  // The root menu must use exactly the original themed window surface, including opacity.
+  for(const color of ['24,24,27','80,25,45']) {
+   const theme=await page.evaluate(color=>{
+    document.documentElement.style.setProperty('--сЦветФона',color);
+    const reference=document.createElement('div');reference.className='окно';document.getElementById('проигрыватель').append(reference);
+    const menu=getComputedStyle(document.getElementById('главноеменю')),original=getComputedStyle(reference);
+    const result={menu:menu.background,original:original.background};reference.remove();return result;
+   },color);
+   assert.equal(theme.menu,theme.original);assert.ok(theme.menu.includes('0.65'));
+  }
   // Metadata for the playing channel must not overwrite another channel when pinning it.
   await page.evaluate(()=>Test.events['twitch-полученыметаданныеканала'].forEach(fn=>fn({сИмя:'Alice updated'})));
   await page.waitForTimeout(50);
@@ -80,6 +109,6 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   assert.deepEqual(errors,[]);
   assert.ok(await page.evaluate(()=>Test.repositions)<100,'ResizeObserver must settle');
   await browser.close();
-  console.log('PASS: real menu layout at three sizes, count once, favorites, metadata isolation, clips bypass, panel toggle');
+  console.log('PASS: compact nine-row menu in English/Russian, no overlapping text, unbroken F1, original theme/opacity, submenus, All channels and history');
  } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

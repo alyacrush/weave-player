@@ -1216,10 +1216,10 @@
     "message": "$1 views"
   },
   "W_CHANNEL_PIN": {
-    "message": "★ Add channel to favorites"
+    "message": "Add to favorites"
   },
   "W_CHANNEL_UNPIN": {
-    "message": "★ Remove channel from favorites"
+    "message": "Remove from favorites"
   },
   "W_CHANNEL_CLIPS": {
     "message": "Channel clips"
@@ -1241,5 +1241,23 @@
   },
   "W_STATE_PAUSED": {
     "message": "Paused"
+  },
+  "W_MENU_REWATCH": {
+    "message": "Stream recording"
+  },
+  "W_MENU_ALL_CHANNELS": {
+    "message": "All channels"
+  },
+  "W_MENU_TWITCH": {
+    "message": "Twitch sections"
+  },
+  "W_MENU_ABOUT": {
+    "message": "About Weave"
+  },
+  "W_MENU_HELP": {
+    "message": "Help"
+  },
+  "W_MENU_BACK": {
+    "message": "Back"
   }
 }
