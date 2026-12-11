@@ -72,8 +72,8 @@ async function sample(root,label,round) {
    const page=await context.newPage();await page.goto('https://weave-bench.test/player.html?channel=channel0');
    await page.addStyleTag({content:read(root,'addon/common.css')+'\n'+read(root,'addon/player.css')});
    await page.evaluate(catalog=>{
-    const actualNow=Date.now;window.Bench={events:{},settings:{showFrequentChannels:true},offset:0};Date.now=()=>actualNow()+Bench.offset;
-    window.chrome={runtime:{getURL:file=>'https://weave-bench.test/'+file,sendMessage:(message,reply)=>window.__weaveMessage(message).then(reply)},storage:{onChanged:{addListener:()=>{}}}};
+    const actualNow=Date.now;window.Bench={events:{},settings:{showFrequentChannels:true},offset:0,statusReplies:0};Date.now=()=>actualNow()+Bench.offset;
+    window.chrome={runtime:{getURL:file=>'https://weave-bench.test/'+file,sendMessage:(message,reply)=>window.__weaveMessage(message).then(value=>{if(message.type==='weave-channel-status')Bench.statusReplies++;reply(value)})},storage:{onChanged:{addListener:()=>{}}}};
     window.Узел=id=>document.getElementById(id);window.м_События={ДобавитьОбработчик:(name,fn)=>(Bench.events[name]||=[]).push(fn)};
     window.м_Окно={открыть:()=>{Узел('главноеменю').classList.add('окнооткрыто');for(const fn of Bench.events['окно-открыто-главноеменю']||[])fn()},закрыть:()=>{Узел('главноеменю').classList.remove('окнооткрыто');for(const fn of Bench.events['окно-закрыто-главноеменю']||[])fn()},переключить:()=>{}};
     window.Текст=(key,value)=>catalog[key]?.message.replace('$1',value)||key;
@@ -103,7 +103,7 @@ async function sample(root,label,round) {
   }));
   const close=()=>page.evaluate(()=>м_Окно.закрыть());
   const coldPaintMs=await open();let badgeReadyMs=null;
-  if(label==='after'){await page.waitForFunction(()=>[...document.querySelectorAll('.weave-channel-status')].every(node=>node.dataset.state!=='unknown'));badgeReadyMs=performance.now()-coldStart;assert.equal(network.requests,1)}
+  if(label==='after'){await page.waitForFunction(()=>Bench.statusReplies>=1);await page.waitForFunction(()=>[...document.querySelectorAll('.weave-channel-status')].every(node=>node.dataset.state!=='unknown'));badgeReadyMs=performance.now()-coldStart;assert.equal(network.requests,1)}
   const coldNetwork={...network};
   await close();
   const beforeIdle=processSample(pid),idleRss=[];const idleStart=performance.now(),idleRequests=network.requests;
@@ -118,13 +118,13 @@ async function sample(root,label,round) {
   // Advance logical cache time. No polling may occur until the next open.
   await bg.evaluate(()=>BG.offset+=180001);await page.evaluate(()=>Bench.offset+=180001);await pause(100);
   assert.equal(network.requests,idleRequests);
-  await open();if(label==='after')await page.waitForFunction(()=>[...document.querySelectorAll('.weave-channel-status')].every(node=>node.dataset.state!=='unknown'));
+  await open();if(label==='after'){await page.waitForFunction(()=>Bench.statusReplies>=2);await page.waitForFunction(()=>[...document.querySelectorAll('.weave-channel-status')].every(node=>node.dataset.state!=='unknown'));}
   if(label==='after')assert.equal(network.requests,idleRequests+1);await close();
   // Fresh players share the same background cache, even if opened concurrently.
   const second=await player(),third=await player();await bg.evaluate(()=>BG.offset+=180001);
   const beforeConcurrent=network.requests;
   await Promise.all([second,third].map(tab=>tab.evaluate(()=>document.getElementById('глаз').dispatchEvent(new MouseEvent('contextmenu',{button:2,clientX:300,clientY:100,cancelable:true})))));
-  if(label==='after')await Promise.all([second,third].map(tab=>tab.waitForFunction(()=>[...document.querySelectorAll('.weave-channel-status')].every(node=>node.dataset.state!=='unknown'))));
+  if(label==='after')await Promise.all([second,third].map(tab=>tab.waitForFunction(()=>Bench.statusReplies>=1&&[...document.querySelectorAll('.weave-channel-status')].every(node=>node.dataset.state!=='unknown'),undefined,{polling:50})));
   const concurrentRequests=network.requests-beforeConcurrent;if(label==='after')assert.equal(concurrentRequests,1);
   const result={label,round,browser:browser.version(),coldPaintMs,badgeReadyMs,warmMedianMs:median(warm),warmP95Ms:p95(warm),idleCpuMs,idleWallMs,idleCpuOneCorePercent:idleCpuMs/idleWallMs*100,idleRssMedianBytes:median(idleRss),idleRssPeakBytes:Math.max(...idleRss),burstCpuMs,burstWallMs,domNodes,coldNetwork,closedRequests:network.requests-idleRequests-(label==='after'?2:0),warmRequests:0,concurrentRequests,visibleAvatars:await page.locator('.weave-channel-row').count()};
   console.log('PERF_SAMPLE '+JSON.stringify(result));return result;
