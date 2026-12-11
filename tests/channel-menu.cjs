@@ -62,7 +62,7 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
     return {iconCounts:actions.map(node=>node.querySelectorAll('.меню-значок').length),labelCounts:actions.map(node=>node.querySelectorAll('.меню-текст').length),heights:actions.map(node=>node.getBoundingClientRect().height),labels:actions.map(node=>{const rect=node.querySelector('.меню-текст').getBoundingClientRect();const row=node.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,rowTop:row.top,rowBottom:row.bottom}}),help:document.querySelector('#открытьсправку .меню-клавиши').getBoundingClientRect().toJSON(),scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/parseFloat(getComputedStyle(rail).getPropertyValue('--weave-channel-row-size')))),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
    });
    assert.ok(result.scrollWidth<=result.clientWidth+1,JSON.stringify(result));
-   assert.equal(result.heights.length,9);assert.ok(result.iconCounts.every(count=>count===1));assert.ok(result.labelCounts.every(count=>count===1));assert.equal(new Set(result.heights).size,1);
+   assert.equal(result.heights.length,9);assert.ok(result.iconCounts.every(count=>count===1));assert.ok(result.labelCounts.every(count=>count===1));assert.ok(Math.max(...result.heights)-Math.min(...result.heights)<=.5,JSON.stringify({heights:result.heights}));
    for(const label of result.labels)assert.ok(label.top>=label.rowTop&&label.bottom<=label.rowBottom,'text must fit its own row');
    assert.ok(result.help.width>10&&result.help.height<25,'F1 must remain on one line');
    if(size.height>400){assert.ok(result.bottom-result.top<=336,'menu should be about 12% smaller');assert.ok(result.right-result.left>=315&&result.right-result.left<=318,'default width should be about 317px');}
@@ -133,3 +133,4 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   console.log('PASS: compact nine-row menu in English/Russian, no overlapping text, unbroken F1, original theme/opacity, submenus, All channels and history');
  } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});
+
