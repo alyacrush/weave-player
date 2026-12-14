@@ -160,7 +160,7 @@ input:not(:checked) + .заголовокнастроек + .группанас�
 	align-self: stretch;
 	justify-content: center;
 	align-items: center;
-	min-height: 2rem;
+	min-height: 1.875rem;
 	cursor: pointer;
 }
 .weave-navigation-setting label:hover {background: rgba(var(--сЦветВыделения), .15)}
