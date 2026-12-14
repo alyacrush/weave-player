@@ -194,13 +194,19 @@ async function checkGuestFetch(browser) {
 				seen.push(new URL(url).pathname);
 				return fetch(url, init);
 			};
-			const body = await guestPlaylist('test','synthetic',1024);
+			const channelPage = location.href;
+			const body = await guestPlaylist('test','synthetic',1024,channelPage);
+			history.replaceState(null,'','/directory/following/live');
+			const directoryPage = location.href;
+			const fromDirectory = await guestPlaylist('test','synthetic',1024,directoryPage);
 			history.replaceState(null,'','/other');
-			const stale = await guestPlaylist('test','synthetic',1024);
-			return {body,stale,seen};
+			const stale = await guestPlaylist('test','synthetic',1024,channelPage);
+			const staleDirectory = await guestPlaylist('test','synthetic',1024,directoryPage);
+			return {body,fromDirectory,stale,staleDirectory,seen};
 		});
-		assert.deepEqual(result,{body:'#EXTM3U\n',stale:null,seen:['/gql','/api/channel/hls/test.m3u8']});
-		assert.equal(calls.length,2);
+		const pair = ['/gql','/api/channel/hls/test.m3u8'];
+		assert.deepEqual(result,{body:'#EXTM3U\n',fromDirectory:'#EXTM3U\n',stale:null,staleDirectory:null,seen:[...pair,...pair]});
+		assert.equal(calls.length,4);
 		// A browser add-on can install its page hook while the original guest
 		// token is in flight. Only the replacement token may reach the master.
 		const cold = await page.evaluate(async () => {
@@ -222,14 +228,14 @@ async function checkGuestFetch(browser) {
 				};
 				return token('stale');
 			};
-			await guestPlaylist('test','synthetic',1024);
+			await guestPlaylist('test','synthetic',1024,location.href);
 			return seen;
 		});
 		assert.deepEqual(cold,['early','hook','ready']);
 		for (const item of calls) {
 			assert.ok(!item.cookie && !item.authorization && !item.referer);
 		}
-		console.log('PASS: Twitch page fetch hook, guest credentials and navigation guard with offline responses');
+		console.log('PASS: Twitch channel and directory fetch hooks, guest credentials and navigation guards with offline responses');
 	} finally {
 		await context.close();
 	}
