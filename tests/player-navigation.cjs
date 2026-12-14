@@ -201,6 +201,31 @@ async function checkGuestFetch(browser) {
 		});
 		assert.deepEqual(result,{body:'#EXTM3U\n',stale:null,seen:['/gql','/api/channel/hls/test.m3u8']});
 		assert.equal(calls.length,2);
+		// A browser add-on can install its page hook while the original guest
+		// token is in flight. Only the replacement token may reach the master.
+		const cold = await page.evaluate(async () => {
+			history.replaceState(null,'','/test');
+			const seen = [];
+			const token = signature => Response.json({data:{streamPlaybackAccessToken:{
+				value: JSON.stringify({channel:'test'}), signature
+			}}});
+			window.fetch = async () => {
+				seen.push('early');
+				window.fetch = async url => {
+					const request = new URL(url);
+					if (request.pathname === '/gql') {
+						seen.push('hook');
+						return token('ready');
+					}
+					seen.push(request.searchParams.get('sig'));
+					return new Response('#EXTM3U\n');
+				};
+				return token('stale');
+			};
+			await guestPlaylist('test','synthetic',1024);
+			return seen;
+		});
+		assert.deepEqual(cold,['early','hook','ready']);
 		for (const item of calls) {
 			assert.ok(!item.cookie && !item.authorization && !item.referer);
 		}

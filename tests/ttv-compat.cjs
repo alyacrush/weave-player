@@ -25,12 +25,19 @@ const embedded = {id, frameId: 5, url: player + '&embedded=1', tab};
 
 async function testLaunch() {
 	const source = read('content.js');
-	const code = source.slice(source.indexOf('async function launchPlayer'),source.indexOf('let closeEmbeddedPlayer'));
+	const code = source.slice(source.indexOf('function livePlayerSurface'),source.indexOf('let closeEmbeddedPlayer'));
 	const address = {сСтраница:'ВОЗМОЖНО_ПРЯМАЯ_ТРАНСЛЯЦИЯ',сКодКанала:'example'};
 	let mode = 2, enabled = false, finish;
 	const events = [];
+	let video = false, poll, timeout;
 	const ctx = vm.createContext({
 		location:new URL(channel),launchGeneration:0, PLAYER_PAGE:2, PLAYER_EMBEDDED:1,
+		cancelSurfaceWait:null,
+		document:{querySelector:()=>({clientHeight:100,querySelector:()=>video})},
+		window:{
+			setInterval:fn=>{poll=fn;}, clearInterval:()=>{poll=null;},
+			setTimeout:(fn,ms)=>{assert.equal(ms,1500);timeout=fn;},clearTimeout:()=>{timeout=null;}
+		},
 		playerMode:()=>mode, м_Настройки:{Получить:()=>enabled},
 		browser:{runtime:{sendMessage:msg=>new Promise(resolve=>{events.push(msg.type);finish=resolve;})}},
 		запретитьАвтоперенаправлениеЭтойСтраницы:noop,
@@ -44,7 +51,34 @@ async function testLaunch() {
 	await launch(address,true);
 	assert.deepEqual(events.splice(0),['open','embed']);
 	mode = 2;
+	const early = launch(address,true);
+	poll();
+	assert.deepEqual(events,[]);
+	video = true;
+	poll();
+	await Promise.resolve();
+	assert.equal(poll,null);
+	assert.equal(timeout,null);
+	assert.deepEqual(events,['weave-prepare-playback']);
+	finish();
+	await early;
+	assert.deepEqual(events.splice(0),['weave-prepare-playback','open']);
+	video = false;
+	const canceled = launch(address,true);
+	ctx.launchGeneration++;
+	ctx.cancelSurfaceWait();
+	await canceled;
+	assert.equal(poll,null);
+	assert.deepEqual(events,[]);
+	const unavailable = launch(address,true);
+	timeout();
+	await Promise.resolve();
+	finish();
+	await unavailable;
+	assert.deepEqual(events.splice(0),['weave-prepare-playback','open']);
+	video = true;
 	const pending = launch(address,true);
+	await Promise.resolve();
 	assert.deepEqual(events.splice(0),['weave-prepare-playback']);
 	ctx.location.pathname = '/other';
 	finish();
@@ -52,6 +86,7 @@ async function testLaunch() {
 	assert.deepEqual(events,[]);
 	ctx.location.pathname = '/example';
 	const ready = launch(address,true);
+	await Promise.resolve();
 	finish();
 	await ready;
 	assert.deepEqual(events,['weave-prepare-playback','open']);
@@ -101,7 +136,7 @@ async function testBridge() {
 		{...embedded,url:player.replace('example','other')+'&embedded=1'}, {...embedded,url:player.replace('player','report')}]) {
 		assert.equal(await receive(get,sender), null);
 	}
-	for (const sender of [{...twitch,frameId:1}, {...twitch,url:channel+'/clips'}, {...twitch,url:channel.replace('www','bad')}]) {
+	for (const sender of [{...twitch,frameId:1}, {...twitch,tab:{...tab,url:channel+'/clips'}}, {...twitch,url:channel.replace('www','bad')}]) {
 		assert.equal(await receive(prepare,sender), null);
 	}
 	assert.equal(calls.length, 0);
@@ -127,6 +162,11 @@ async function testBridge() {
 	assert.notEqual(calls[2].init.headers['X-Device-ID'],device);
 	assert.equal(await receive(get,{...standalone,tab:{id:99}}),null);
 	assert.equal(await receive(get,standalone),guest);
+	assert.equal(await receive(get,standalone),null);
+	// Twitch can navigate from the directory in the same document.
+	await receive(prepare,{...twitch,url:'https://www.twitch.tv/directory'});
+	assert.equal(await receive(get,standalone),guest);
+	await receive(prepare,{...twitch,tab:{...tab,url:channel+'2'}});
 	assert.equal(await receive(get,standalone),null);
 	for (const invalidate of [() => expire(), () => removed(tab.id), () => changed({ttvLolPro:{newValue:false}},'local')]) {
 		await receive(prepare,twitch);

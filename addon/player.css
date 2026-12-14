@@ -65,13 +65,21 @@ html.weave-embedded-player body {
 .weave-channel-star[aria-pressed=true] {color:rgb(var(--сЦветВыделения))}
 #weave-show-channels, #weave-ttv {appearance:auto;width:1.125rem;height:1.125rem;vertical-align:middle}
 .weave-ttv-details {
+	/* Keep the help text out of the accordion's intrinsic width, even when closed. */
+	contain: inline-size;
+	white-space: normal;
 	font-size: .875em;
 	line-height: 1.35;
 	color: inherit;
 	overflow-wrap: anywhere;
+	margin-top: .25rem;
 }
+.weave-ttv-details summary {cursor: pointer; color: rgb(var(--сЦветЗаголовка))}
+.weave-ttv-details summary:focus-visible {outline: 1px solid currentColor; outline-offset: -1px}
+.weave-ttv-details summary:hover {color: rgb(var(--сЦветВыделения))}
+#weave-ttv-help {display: block; margin: .35rem 0 .25rem}
 .weave-ttv-details a {color: inherit; text-decoration: underline}
-#weave-ttv-status {display: block; margin-top: .2rem; color: rgb(var(--сЦветВыделения))}
+#weave-ttv-status {margin-inline-start: .75rem; color: rgb(var(--сЦветВыделения))}
 .настройка:has(#weave-ttv:not(:checked)) + .weave-ttv-details #weave-ttv-status:not(.permission-error) {display: none}
 @keyframes weave-loading {to {transform:rotate(360deg)}}
 .анимацияинтерфейса .svg-busy {animation:weave-loading 1s linear infinite}

@@ -1,6 +1,6 @@
 # Weave privacy notes
 
-These notes describe the Firefox test build 2026.12.14.2.
+These notes describe the Firefox test build 2026.12.14.3.
 
 ## Watching a stream
 
@@ -16,9 +16,11 @@ messages in the chat panel. See the [Twitch privacy notice][twitch].
 ## Optional TTV LOL PRO compatibility
 
 This setting is off by default. Weave requests the optional scripting permission
-when you enable it and releases it when you turn it off. If you open a live channel
-from Twitch, Weave asks the Twitch page for a guest playback token and a
-second list of stream qualities. These requests include the channel login and
+when you enable it and releases it when you turn it off. In standalone mode,
+opening a favorite with compatibility enabled visits the Twitch channel first.
+Weave asks the Twitch page for a guest playback token and a second list of
+stream qualities. If the page's network handler changes while the token is
+loading, Weave requests a fresh token once. These requests include the channel login and
 temporary random IDs. Weave omits cookies and does not pass your account
 credentials to this code. The regular Weave requests described above still run.
 

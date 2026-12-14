@@ -65,6 +65,8 @@ const WeaveChannelMenu = (() => {
 			if (!rail.hidden) {
 				const rowHeight = Number.parseFloat(getComputedStyle(rail).getPropertyValue('--weave-channel-row-size')) || 52;
 				const count = Math.max(0, Math.floor(rail.clientHeight / rowHeight));
+				// The companion can prepare a standalone launch only on the channel page.
+				const viaTwitch = window.top !== window || (settings.Получить('ttvLolPro') && settings.Получить('чРежимПлеера') === 2);
 				for (const row of records.slice(0, count)) {
 					const item = document.createElement('div');
 					item.className = 'weave-channel-row';
@@ -72,7 +74,7 @@ const WeaveChannelMenu = (() => {
 					item.dataset.caption = `${row.name} · ${text('W_CHANNEL_VIEWS', String(row.views))}`;
 					const link = document.createElement('a');
 					link.className = 'weave-channel-link';
-					link.href = window.top !== window ? 'https://www.twitch.tv/' + row.login : chrome.runtime.getURL('player.html') + '?channel=' + row.login;
+					link.href = viaTwitch ? 'https://www.twitch.tv/' + row.login : chrome.runtime.getURL('player.html') + '?channel=' + row.login;
 					link.target = '_top';
 					link.title = `${row.name} · ${text('W_CHANNEL_VIEWS', String(row.views))}`;
 					link.setAttribute('aria-label', link.title);

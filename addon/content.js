@@ -5,7 +5,7 @@ const PLAYER_EMBEDDED = 1;
 const PLAYER_PAGE = 2;
 const PLAYER_MODE_KEY = 'чРежимПлеера';
 const PLAYER_MODE_MESSAGES = ['J0601', 'J0602', 'J0603'];
-let cancelEmbeddedWait = null;
+let cancelSurfaceWait = null;
 
 function playerMode() {
 	return м_Настройки.Получить(PLAYER_MODE_KEY);
@@ -122,7 +122,7 @@ function observeChannelNavigation() {
 
 function cancelPendingLaunch() {
 	++launchGeneration;
-	cancelEmbeddedWait?.();
+	cancelSurfaceWait?.();
 	const previous = г_оЗапрос;
 	г_оЗапрос = null;
 	previous?.abort();
@@ -158,6 +158,29 @@ function checkLiveChannel(channel) {
 	}`, {login: channel}));
 }
 
+function livePlayerSurface() {
+	const surface = document.querySelector('[data-a-target="video-player"]');
+	return surface?.clientHeight && surface.querySelector('video') ? surface : null;
+}
+
+// Twitch's live check can finish before its page player and other add-ons
+// have initialized. Wait for the same surface as embedded mode, never for play.
+function waitForPlaybackPage() {
+	cancelSurfaceWait?.();
+	if (livePlayerSurface()) return Promise.resolve();
+	return new Promise(resolve => {
+		const finish = () => {
+			window.clearInterval(poll);
+			window.clearTimeout(timeout);
+			cancelSurfaceWait = null;
+			resolve();
+		};
+		const poll = window.setInterval(() => { if (livePlayerSurface()) finish(); }, 75);
+		const timeout = window.setTimeout(finish, 1500);
+		cancelSurfaceWait = finish;
+	});
+}
+
 async function launchPlayer(address, automatic = false) {
 	if (address.сСтраница !== 'ВОЗМОЖНО_ПРЯМАЯ_ТРАНСЛЯЦИЯ') return;
 	if (playerMode() === PLAYER_EMBEDDED && !address.лМобильнаяВерсия) {
@@ -167,10 +190,14 @@ async function launchPlayer(address, automatic = false) {
 		if (м_Настройки.Получить('ttvLolPro')) {
 			const generation = ++launchGeneration;
 			const source = location.pathname + location.search;
+			const current = () => generation === launchGeneration && source === location.pathname + location.search &&
+				playerMode() === PLAYER_PAGE;
+			await waitForPlaybackPage();
+			if (!current()) return;
 			try {
 				await browser.runtime.sendMessage({type: 'weave-prepare-playback', login: address.сКодКанала});
 			} catch (_) { /* Continue with the normal player. */ }
-			if (generation !== launchGeneration || source !== location.pathname + location.search || playerMode() !== PLAYER_PAGE) return;
+			if (!current()) return;
 		}
 		if (!automatic) запретитьАвтоперенаправлениеЭтойСтраницы();
 		задатьАдресСтраницы(ПолучитьАдресНашегоПроигрывателя(address.сКодКанала), automatic);
@@ -180,11 +207,9 @@ async function launchPlayer(address, automatic = false) {
 let closeEmbeddedPlayer = null;
 function openEmbeddedPlayer(channel) {
 	if (closeEmbeddedPlayer) return true;
-	const surface = document.querySelector('[data-a-target="video-player"]');
-	const video = surface?.querySelector('video');
-	if (!video || !surface.clientHeight) {
-		return false;
-	}
+	const surface = livePlayerSurface();
+	if (!surface) return false;
+	const video = surface.querySelector('video');
 
 	const panel = document.createElement('div');
 	panel.style.cssText = 'position:absolute;inset:0;z-index:100;background:#000;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden';
@@ -261,19 +286,19 @@ function openEmbeddedPlayer(channel) {
 }
 
 function waitForEmbeddedPlayer(channel) {
-	cancelEmbeddedWait?.();
+	cancelSurfaceWait?.();
 	if (openEmbeddedPlayer(channel)) return;
 	const path = location.pathname;
 	const timer = window.setInterval(() => {
 		if (location.pathname !== path || playerMode() !== PLAYER_EMBEDDED || openEmbeddedPlayer(channel)) {
-			cancelEmbeddedWait?.();
+			cancelSurfaceWait?.();
 		}
 	}, 250);
-	const timeout = window.setTimeout(() => cancelEmbeddedWait?.(), 10000);
-	cancelEmbeddedWait = () => {
+	const timeout = window.setTimeout(() => cancelSurfaceWait?.(), 10000);
+	cancelSurfaceWait = () => {
 		window.clearInterval(timer);
 		window.clearTimeout(timeout);
-		cancelEmbeddedWait = null;
+		cancelSurfaceWait = null;
 	};
 }
 

@@ -18,22 +18,29 @@
 			referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(4500)
 		};
 		const operationName = 'WeavePlaybackAccessToken';
-		const gql = await window.fetch('https://gql.twitch.tv/gql', {
-			...options, method: 'POST',
-			headers: {
-				'Content-Type': 'text/plain;charset=UTF-8',
-				'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko',
-				'X-Device-ID': crypto.randomUUID().replaceAll('-', '')
-			},
-			body: JSON.stringify({
-				operationName, variables: {login, playerType: 'site'},
-				query: 'query WeavePlaybackAccessToken($login: String!, $playerType: String!) {' +
-					' streamPlaybackAccessToken(channelName: $login, params: {platform: "web",' +
-					' playerBackend: "mediaplayer", playerType: $playerType, disableHTTPS: false}) { value signature } }'
-			})
-		});
-		if (!gql.ok) return null;
-		const token = (await gql.json())?.data?.streamPlaybackAccessToken;
+		const fetchToken = async () => {
+			const gql = await window.fetch('https://gql.twitch.tv/gql', {
+				...options, method: 'POST',
+				headers: {
+					'Content-Type': 'text/plain;charset=UTF-8',
+					'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko',
+					'X-Device-ID': crypto.randomUUID().replaceAll('-', '')
+				},
+				body: JSON.stringify({
+					operationName, variables: {login, playerType: 'site'},
+					query: 'query WeavePlaybackAccessToken($login: String!, $playerType: String!) {' +
+						' streamPlaybackAccessToken(channelName: $login, params: {platform: "web",' +
+						' playerBackend: "mediaplayer", playerType: $playerType, disableHTTPS: false}) { value signature } }'
+				})
+			});
+			return gql.ok ? (await gql.json())?.data?.streamPlaybackAccessToken : null;
+		};
+		// If a page hook came online during the first request, an earlier token
+		// may carry different quality limits. Retry once, only on that transition.
+		const initialFetch = window.fetch;
+		let token = await fetchToken().catch(() => null);
+		if (!onChannel() || options.signal.aborted) return null;
+		if (window.fetch !== initialFetch) token = await fetchToken();
 		if (!token?.value || !token.signature || token.value.length > 16384 || token.signature.length > 256) return null;
 		const claims = JSON.parse(token.value);
 		if (claims.channel !== login || claims.ci_gb || (claims.user_id && claims.user_id !== '0') ||
@@ -120,9 +127,13 @@
 		if (sender.id !== browser.runtime.id || !Number.isInteger(tabId) || tabId < 0 || !sender.url) return null;
 		const source = new URL(sender.url);
 		if (message.type === 'weave-prepare-playback') {
-			const login = source.pathname.split('/')[1].toLowerCase();
-			if (sender.frameId !== 0 || !['https://www.twitch.tv', 'https://m.twitch.tv'].includes(source.origin) ||
-				!/^\/[a-z0-9_]{1,25}\/?$/i.test(source.pathname) || login !== message.login?.toLowerCase()) return null;
+			// A Twitch SPA navigation can change the active tab without creating a
+			// new content script. Check its origin and the actual channel separately.
+			const top = new URL(sender.tab.url || sender.url);
+			const login = top.pathname.split('/')[1].toLowerCase();
+			if (sender.frameId !== 0 || source.origin !== top.origin ||
+				!['https://www.twitch.tv', 'https://m.twitch.tv'].includes(top.origin) ||
+				!/^\/[a-z0-9_]{1,25}\/?$/i.test(top.pathname) || login !== message.login?.toLowerCase()) return null;
 			clear(tabId);
 			if ((await browser.storage.local.get('ttvLolPro')).ttvLolPro !== true) return null;
 			const entry = {login, timer: setTimeout(() => clear(tabId), 15000)};

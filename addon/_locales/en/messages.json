@@ -1287,6 +1287,9 @@
   "W_TTV_SETTING": {
     "message": "TTV LOL PRO compatibility"
   },
+  "W_TTV_ABOUT": {
+    "message": "How it works"
+  },
   "W_TTV_HELP": {
     "message": "When you open a channel on Twitch, request a guest token and quality list through the channel page. A third-party proxy may see your IP and Twitch server addresses."
   },
@@ -1294,15 +1297,15 @@
     "message": "View TTV LOL PRO on Firefox Add-ons"
   },
   "W_TTV_DENIED": {
-    "message": "Firefox did not grant permission to run the compatibility code. Weave will use normal playback."
+    "message": "Permission denied"
   },
   "W_TTV_NEXT": {
-    "message": "Applies the next time you open a channel from Twitch."
+    "message": "Applies on next launch"
   },
   "W_TTV_PROXY": {
-    "message": "Using a quality list received through a proxy."
+    "message": "Qualities via proxy"
   },
   "W_TTV_NORMAL": {
-    "message": "Using the regular Weave quality list."
+    "message": "Regular Weave list"
   }
 }

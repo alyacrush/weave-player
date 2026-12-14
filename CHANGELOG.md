@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.14.3 (test build)
+
+- Wait for the Twitch player surface before preparing a standalone launch with TTV LOL PRO. Check the current channel after in-page navigation and refresh the guest token once if the page fetch handler changes during that request.
+- Open favorites via Twitch when standalone compatibility is enabled. Keep the compatibility help and installation link in a disclosure that cannot widen settings.
+
 ## 2026.12.14.2 (test build)
 
 - Add optional TTV LOL PRO compatibility under Extra features. Open a channel on Twitch to try it in either player mode. Weave keeps its regular quality list if Firefox does not confirm proxy use, the stream differs, quality options are lost or the first media playlist fails.
