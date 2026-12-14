@@ -158,11 +158,20 @@ function checkLiveChannel(channel) {
 	}`, {login: channel}));
 }
 
-function launchPlayer(address, automatic = false) {
+async function launchPlayer(address, automatic = false) {
 	if (address.сСтраница !== 'ВОЗМОЖНО_ПРЯМАЯ_ТРАНСЛЯЦИЯ') return;
 	if (playerMode() === PLAYER_EMBEDDED && !address.лМобильнаяВерсия) {
 		waitForEmbeddedPlayer(address.сКодКанала);
 	} else if (playerMode() === PLAYER_PAGE) {
+		// Once we leave Twitch, the companion's page fetch hook is no longer available.
+		if (м_Настройки.Получить('ttvLolPro')) {
+			const generation = ++launchGeneration;
+			const source = location.pathname + location.search;
+			try {
+				await browser.runtime.sendMessage({type: 'weave-prepare-playback', login: address.сКодКанала});
+			} catch (_) { /* Continue with the normal player. */ }
+			if (generation !== launchGeneration || source !== location.pathname + location.search || playerMode() !== PLAYER_PAGE) return;
+		}
 		if (!automatic) запретитьАвтоперенаправлениеЭтойСтраницы();
 		задатьАдресСтраницы(ПолучитьАдресНашегоПроигрывателя(address.сКодКанала), automatic);
 	}
@@ -558,6 +567,9 @@ function удалитьХвостыСтаройВерсии() {
 	удалитьХвостыСтаройВерсии();
 	м_Настройки.Восстановить().then(() => {
 		chrome.storage.onChanged.addListener((changes, area) => {
+			if (area === 'local' && Object.hasOwn(changes, 'ttvLolPro')) {
+				м_Настройки.Изменить('ttvLolPro', changes.ttvLolPro.newValue === true, true);
+			}
 			if (area !== 'local' || !Object.hasOwn(changes, PLAYER_MODE_KEY)) return;
 			const mode = changes[PLAYER_MODE_KEY].newValue ?? PLAYER_PAGE;
 			if (!Number.isInteger(mode) || mode < PLAYER_OFF || mode > PLAYER_PAGE || mode === playerMode()) return;

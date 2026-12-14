@@ -16,7 +16,7 @@
   },
   "name": "Weave Player for Twitch",
   "short_name": "Weave",
-  "version": "2026.12.14.1",
+  "version": "2026.12.14.2",
   "description": "__MSG_M0001__",
   "icons": {
     "16": "manifest-small.svg",
@@ -25,6 +25,7 @@
   },
   "author": "alyacrush",
   "default_locale": "en",
+  "optional_permissions": ["scripting"],
   "permissions": [
     "storage",
     "cookies",
@@ -48,6 +49,7 @@
     "scripts": [
       "channel-history.js",
       "channel-status.js",
+      "ttv-compat.js",
       "background.js"
     ]
   },

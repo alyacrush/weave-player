@@ -1,6 +1,6 @@
 # Weave privacy notes
 
-These notes describe the Firefox build 2026.12.11.5.
+These notes describe the Firefox test build 2026.12.14.2.
 
 ## Watching a stream
 
@@ -12,6 +12,27 @@ The standalone player reads the Twitch session and device cookies for the
 current Firefox profile or container. If you sign in to Twitch, some Twitch API
 requests use your Twitch authentication token. Twitch also handles sign-in and
 messages in the chat panel. See the [Twitch privacy notice][twitch].
+
+## Optional TTV LOL PRO compatibility
+
+This setting is off by default. Weave requests the optional scripting permission
+when you enable it and releases it when you turn it off. If you open a live channel
+from Twitch, Weave asks the Twitch page for a guest playback token and a
+second list of stream qualities. These requests include the channel login and
+temporary random IDs. Weave omits cookies and does not pass your account
+credentials to this code. The regular Weave requests described above still run.
+
+The page and other scripts on it can see or change these extra requests.
+TTV LOL PRO or another configured proxy can route them. The proxy can see
+your IP address, destination servers and connection times. Its own privacy
+policy and settings apply. Weave does not select a proxy or change routing
+for video segments, chat or the rest of Firefox.
+
+Weave checks whether Firefox reported a proxy for the extra quality list.
+This does not identify which extension routed the request. When opening a
+standalone player, Weave keeps the list in memory for one handoff in the
+same tab for up to 15 seconds. The compatibility feature does not save that
+list or the guest token to extension storage.
 
 ## Settings and reports
 

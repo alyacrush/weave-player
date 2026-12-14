@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.14.2 (test build)
+
+- Add optional TTV LOL PRO compatibility under Extra features. Open a channel on Twitch to try it in either player mode. Weave keeps its regular quality list if Firefox does not confirm proxy use, the stream differs, quality options are lost or the first media playlist fails.
+- This setting is off by default. It requires the Firefox scripting permission. No proxy is bundled. The feature does not guarantee a particular resolution or remove ads from video segments.
+
 ## 2026.12.14.1
 
 - Fix clipped menu settings. Open the same editor from Twitch sections or Extra features. Choose a location for each link in one click. On small screens the list scrolls while the Back button stays visible.

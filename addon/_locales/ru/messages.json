@@ -1296,5 +1296,26 @@
   },
   "W_CHANNEL_UNKNOWN": {
     "message": "Статус неизвестен"
+  },
+  "W_TTV_SETTING": {
+    "message": "Совместимость с TTV LOL PRO"
+  },
+  "W_TTV_HELP": {
+    "message": "При открытии канала с Twitch запросить гостевой токен и список качеств через страницу канала. Внешний прокси может видеть ваш IP и адреса серверов Twitch."
+  },
+  "W_TTV_INSTALL": {
+    "message": "Открыть TTV LOL PRO в Firefox Add-ons"
+  },
+  "W_TTV_DENIED": {
+    "message": "Firefox не разрешил запуск кода на странице. Weave продолжит работать в обычном режиме."
+  },
+  "W_TTV_NEXT": {
+    "message": "Изменения вступят в силу при следующем открытии канала с Twitch."
+  },
+  "W_TTV_PROXY": {
+    "message": "Список качеств получен через прокси."
+  },
+  "W_TTV_NORMAL": {
+    "message": "Используется обычный список качеств Weave."
   }
 }
