@@ -2909,6 +2909,13 @@ const м_Управление = (() => {
 		Узел('автобонусы').addEventListener('change', оСобытие => {
 			м_Настройки.Изменить('autoClaimChannelPoints', оСобытие.currentTarget.checked);
 		});
+		chrome.storage.onChanged.addListener((changes, area) => {
+			if (area !== 'local' || !changes.ttvLolPro) return;
+			const enabled = changes.ttvLolPro.newValue === true;
+			м_Настройки.Изменить('ttvLolPro', enabled, true);
+			Узел('weave-ttv').checked = enabled;
+			if (!enabled) м_Список.cancelCheck();
+		});
 		Узел('weave-ttv').addEventListener('change', async event => {
 			const toggle = event.currentTarget;
 			const status = Узел('weave-ttv-status');
@@ -2920,6 +2927,8 @@ const м_Управление = (() => {
 					status.classList.toggle('permission-error', !toggle.checked);
 					status.textContent = Текст(toggle.checked ? 'W_TTV_NEXT' : 'W_TTV_DENIED');
 				} else {
+					м_Список.cancelCheck();
+					status.textContent = '';
 					await browser.permissions.remove(permission).catch(() => false);
 				}
 				м_Настройки.Изменить('ttvLolPro', toggle.checked);
@@ -3448,6 +3457,7 @@ const м_Проигрыватель = (() => {
 		  case 'playing':
 			ПоказатьСостояние('Вот', сЗапись);
 			_оПоведение.ОбработатьPlaying();
+			м_Список.onPlaying();
 			break;
 
 		  case 'seeking':
@@ -3959,11 +3969,18 @@ const м_Список = (() => {
 		try {
 			const guest = РазобратьСписок(true, 'https://usher.ttvnw.net/', body);
 			if (guest.сИдТрансляции !== direct.сИдТрансляции) return null;
-			const highest = list => Math.max(...list.моВарианты.map(item => item.чБитрейт));
-			if (highest(guest) < highest(direct)) return null;
+			const original = new Map(direct.моВарианты.map(item => [item.сИдентификатор, item]));
 			const ids = new Set(guest.моВарианты.map(item => item.сИдентификатор));
+			if (ids.size !== guest.моВарианты.length || ids.size <= original.size) return null;
 			if (direct.моВарианты.some(item => !ids.has(item.сИдентификатор))) return null;
-			return guest;
+			// Keep every direct URL, including the one currently playing.
+			const variants = guest.моВарианты.map(item => original.get(item.сИдентификатор) || item);
+			const best = variants[0], current = direct.моВарианты[0];
+			if (original.has(best.сИдентификатор) || best.сИдентификатор === 'audio_only') return null;
+			const better = best.height && current.height
+				? best.height > current.height : best.чБитрейт > current.чБитрейт;
+			if (!better) return null;
+			return variants;
 		} catch (_) {
 			return null;
 		} finally {
@@ -3979,14 +3996,20 @@ const м_Список = (() => {
 			this.очистить();
 		}
 		очистить() {
+			this.cancelCheck();
+			this.triedCompanion = false;
 			this.оСписокВариантов = null;
 			this.оСписокСегментов = null;
 			this.оВыбранныйВариант = null;
 		}
-		запустить() {
+		запустить(ready = null) {
 			Проверить(!this._оОтменаОбещания);
 			this._оОтменаОбещания = new ОтменаОбещания();
-			this._обновить(this._оОтменаОбещания, -Infinity);
+			this._обновить(this._оОтменаОбещания, -Infinity, ready);
+		}
+		cancelCheck() {
+			this.check?.abort();
+			this.check = null;
 		}
 		остановить() {
 			if (this._оОтменаОбещания) {
@@ -3996,6 +4019,7 @@ const м_Список = (() => {
 			}
 		}
 		сохранитьВариантТрансляции(оВариант) {
+			this.manualChoice = true;
 			м_Настройки.Изменить('сНазваниеВарианта', оВариант.сИдентификатор);
 			м_Настройки.Изменить('чБитрейтВарианта', оВариант.чБитрейт);
 		}
@@ -4016,7 +4040,7 @@ const м_Список = (() => {
 			м_Журнал.Вот(`[Список] Для списка ${+this._лБезРекламы} выбран вариант трансляции ${оВыбранныйВариант.сИдентификатор}/${оВыбранныйВариант.чБитрейт}. Сохраненный ${сСохраненныйИд}/${чСохраненныйБитрейт}`);
 			return оВыбранныйВариант;
 		}
-		_обновить(оОтменаОбещания, чЧерез) {
+		_обновить(оОтменаОбещания, чЧерез, ready = null) {
 			Проверить(ЭтоЧисло(чЧерез));
 			if (чЧерез >= МИН_ИНТЕРВАЛ_ОБНОВЛЕНИЯ_СПИСКОВ || чЧерез === -Infinity) {
 				м_Журнал.Вот(`[Список] Обновление списков ${+this._лБезРекламы} начнется через ${м_Журнал.F0(чЧерез)}мс`);
@@ -4026,15 +4050,7 @@ const м_Список = (() => {
 			}
 			let оОбещание = Ждать(оОтменаОбещания, чЧерез);
 			let {оСписокВариантов, оВыбранныйВариант} = this;
-			let direct = null;
 			if (оСписокВариантов === null) {
-				const tryCompanion = !this._лБезРекламы && !this.triedCompanion && чЧерез === -Infinity &&
-					м_Настройки.Получить('ttvLolPro');
-				let companion;
-				if (tryCompanion) {
-					this.triedCompanion = true;
-					companion = browser.runtime.sendMessage({type: 'weave-get-playback'}).catch(() => null);
-				}
 				let сАбсолютныйАдресСпискаВариантов;
 				оОбещание = оОбещание.then(() => м_Twitch.ПолучитьАбсолютныйАдресСпискаВариантов(оОтменаОбещания, this._лБезРекламы)).then(сРезультат => {
 					сАбсолютныйАдресСпискаВариантов = сРезультат;
@@ -4044,15 +4060,6 @@ const м_Список = (() => {
 					if (оСписокВариантов.моВарианты.length === 0) {
 						throw `Список вариантов пуст`;
 					}
-					if (companion) return companion.then(body => {
-						if (оОтменаОбещания.лОтменено) throw ОтменаОбещания.ПРИЧИНА;
-						if (!м_Настройки.Получить('ttvLolPro')) return;
-						const guest = compatibleMaster(body, оСписокВариантов);
-						if (guest) {
-							direct = оСписокВариантов;
-							оСписокВариантов = guest;
-						}
-					});
 				});
 			}
 			let чНачалоОбновления;
@@ -4064,19 +4071,14 @@ const м_Список = (() => {
 				return м_Загрузчик.Загрузить(оОтменаОбещания, 'GET', оВыбранныйВариант.сАбсолютныйАдресСпискаСегментов, ЗАГРУЖАТЬ_СПИСОК_СЕГМЕНТОВ_НЕ_ДОЛЬШЕ, null, null, `список сегментов ${+this._лБезРекламы}`, false, 'text');
 			};
 			const parseMedia = body => РазобратьСписок(false, оВыбранныйВариант.сАбсолютныйАдресСпискаСегментов, body);
-			оОбещание.then(loadMedia).then(parseMedia).then(media => {
-				if (direct && (!media.моСегменты.length || media.лКонецСписка)) throw 'EMPTY_GUEST_PLAYLIST';
-				return media;
-			}).catch(reason => {
-				if (!direct || оОтменаОбещания.лОтменено) throw reason;
-				оСписокВариантов = direct;
-				direct = оВыбранныйВариант = null;
-				return loadMedia().then(parseMedia);
-			}).then(оСписокСегментов => {
+			// A validated first playlist is ready when switching automatically.
+			if (ready) {
+				оВыбранныйВариант = ready.variant;
+				чНачалоОбновления = performance.now();
+			}
+			const media = ready ? оОбещание.then(() => ready.media) : оОбещание.then(loadMedia).then(parseMedia);
+			media.then(оСписокСегментов => {
 				if (оОтменаОбещания.лОтменено) throw ОтменаОбещания.ПРИЧИНА;
-				if (!this._лБезРекламы && this.оСписокВариантов === null && м_Настройки.Получить('ttvLolPro')) {
-					Узел('weave-ttv-status').textContent = Текст(direct ? 'W_TTV_PROXY' : 'W_TTV_NORMAL');
-				}
 				let чИнтервалОбновления;
 				if (this._этоТухлыйСписокСегментов(оСписокВариантов, оСписокСегментов, оВыбранныйВариант)) {
 					м_Статистика.ДобавленыСегментыВОчередь(0, 0);
@@ -4153,6 +4155,57 @@ const м_Список = (() => {
 	class ОбновлениеСписковСРекламой extends ОбновлениеСписков {
 		constructor() {
 			super(false);
+		}
+		async checkQualities() {
+			const master = this.оСписокВариантов;
+			const controller = this.check = new AbortController();
+			const current = () => !controller.signal.aborted && this.оСписокВариантов === master &&
+				м_Настройки.Получить('ttvLolPro');
+			const status = Узел('weave-ttv-status');
+			status.textContent = Текст('W_TTV_NORMAL');
+			try {
+				const body = await browser.runtime.sendMessage({type: 'weave-get-playback'});
+				if (!current()) return;
+				if (body?.noDirectory) {
+					status.textContent = Текст('W_TTV_DIRECTORY');
+					return;
+				}
+				const variants = compatibleMaster(body, master);
+				if (!variants) return;
+
+				// Keep the direct refresh loop running during this independent request.
+				const variant = variants[0];
+				const address = variant.сАбсолютныйАдресСпискаСегментов;
+				const response = await fetch(address, {
+					credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
+					signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4500)])
+				});
+				if (!response.ok || !current()) return;
+				const text = await response.text();
+				if (!current() || text.length > 256 * 1024 || text.includes('shelblock.proxy') ||
+					text.includes('#EXT-X-KEY:') || text.includes('#EXT-X-ENDLIST')) return;
+				const media = РазобратьСписок(false, address, text);
+				if (media.лКонецСписка || этотСписокЗаканчиваетсяРекламой(media) ||
+					!media.моСегменты.some(item => item.чДлительность > 0 && !item.лРеклама)) return;
+				// Don't rewind to a guest playlist that is behind the live edge.
+				if (_чДобавленноеВремя >= 0 && Number.isFinite(media.моСегменты.at(-1).чВремя) &&
+					media.моСегменты.at(-1).чВремя < _чДобавленноеВремя) return;
+
+				// Read intent at commit time. A manual selection can happen during either request.
+				const saved = м_Настройки.Получить('сНазваниеВарианта');
+				const auto = !this.manualChoice && (saved === 'CoolCmd' || saved === 'chunked');
+				const selected = this.оВыбранныйВариант || this.выбратьВариантТрансляции(master.моВарианты);
+				master.моВарианты = variants;
+				master.extended = true;
+				status.textContent = Текст('W_TTV_PROXY');
+				const upgrade = auto && !_лИдетРеклама && _чСостояние === СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ;
+				if (upgrade) switchStream({variant, media});
+				м_События.ПослатьСобытие('список-выбранварианттрансляции', [variants, upgrade ? variant : selected]);
+			} catch (_) {
+				// Optional requests must never end playback or open the error page.
+			} finally {
+				if (this.check === controller) this.check = null;
+			}
 		}
 		_обновленСписокСегментов(лУкороченныйИнтервал) {
 			const лСписокЗаканчиваетсяРекламой = этотСписокЗаканчиваетсяРекламой(this.оСписокСегментов);
@@ -4388,6 +4441,7 @@ const м_Список = (() => {
 						оНовыйВариант.чБитрейт = РазобратьЦелоеПоложительноеЧисло(амАтрибуты.get('BANDWIDTH'));
 						Проверить(!амАтрибуты.has('AUDIO') && !амАтрибуты.has('SUBTITLES') && !амАтрибуты.has('CLOSED-CAPTIONS'));
 						оНовыйВариант.сИдентификатор = амАтрибуты.get('VIDEO') || '';
+						оНовыйВариант.height = Number(амАтрибуты.get('RESOLUTION')?.split('x')[1]) || 0;
                         оНовыйВариант.fmp4Codecs = амАтрибуты.get('CODECS') || '';
 						break;
 					}
@@ -4668,20 +4722,30 @@ const м_Список = (() => {
 	function ИзменитьВариантТрансляции(чВыбранныйВариант) {
 		if (_оСпискиСРекламой.оСписокВариантов !== null) {
 			_оСпискиСРекламой.сохранитьВариантТрансляции(_оСпискиСРекламой.оСписокВариантов.моВарианты[чВыбранныйВариант]);
-			_оСпискиСРекламой.оВыбранныйВариант = null;
-			if (_чСостояние === СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ) {
-				_оСпискиСРекламой.остановить();
-				_оСпискиСРекламой.запустить();
-				if (!_лИдетРеклама) {
-					очиститьСтатистикуДобавления();
-					г_моОчередь.Добавить(new Сегмент(ОБРАБОТКА_ЗАГРУЖЕН, СОСТОЯНИЕ_СМЕНА_ВАРИАНТА));
-					м_Загрузчик.ЗагрузитьСледующийСегмент();
-				}
+			switchStream();
+		}
+	}
+	function switchStream(ready = null) {
+		_оСпискиСРекламой.оВыбранныйВариант = null;
+		if (_чСостояние === СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ) {
+			_оСпискиСРекламой.остановить();
+			_оСпискиСРекламой.запустить(ready);
+			// Live sequence numbers can align two Twitch sessions. Keep queued
+			// media in this case and append only segments beyond our last one.
+			if (ready && _чДобавленноеВремя >= 0 && ready.media.моСегменты.some(item =>
+				item.чВремя >= _чДобавленноеВремя && item.чДлительность > 0 && !item.лРеклама)) {
+				_оСпискиСРекламой.оСписокВариантов.чИдСессии = _чИдСессии++;
+			} else if (!_лИдетРеклама) {
+				очиститьСтатистикуДобавления();
+				г_моОчередь.Добавить(new Сегмент(ОБРАБОТКА_ЗАГРУЖЕН, СОСТОЯНИЕ_СМЕНА_ВАРИАНТА));
+				м_Загрузчик.ЗагрузитьСледующийСегмент();
 			}
 		}
 	}
 	function Остановить() {
 		_чСостояние = СОСТОЯНИЕ_ОСТАНОВКА;
+		_оСпискиСРекламой.cancelCheck();
+		_оСпискиСРекламой.triedCompanion = false;
 		_оСпискиСРекламой.остановить();
 		очиститьСтатистикуДобавления();
 		задатьСостояниеРекламы(false);
@@ -4693,7 +4757,15 @@ const м_Список = (() => {
 	return {
 		Запустить,
 		Остановить,
-		ИзменитьВариантТрансляции
+		ИзменитьВариантТрансляции,
+		onPlaying() {
+			const list = _оСпискиСРекламой;
+			if (list.triedCompanion || !list.оСписокВариантов || list.оСписокВариантов.extended || _лИдетРеклама ||
+				_чСостояние !== СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ) return;
+			list.triedCompanion = true;
+			if (м_Настройки.Получить('ttvLolPro')) void list.checkQualities();
+		},
+		cancelCheck: () => _оСпискиСРекламой.cancelCheck()
 	};
 })();
 

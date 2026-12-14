@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (asynchronous quality check)
+
+- Start playback before checking for additional qualities. Keep manual quality choices and verify the higher playlist before switching. Favorites open directly in the standalone player.
+- In standalone mode, use an existing Twitch directory tab in the same Firefox window and container. A quick switch from embedded mode can reuse its result once for 15 seconds. Without either, playback continues normally. No extra tabs open.
+
 ## 2026.12.14.3 (test build)
 
 - Wait for the Twitch player surface before preparing a standalone launch with TTV LOL PRO. Check the current channel after in-page navigation and refresh the guest token once if the page fetch handler changes during that request.

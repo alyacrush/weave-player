@@ -65,8 +65,7 @@ const WeaveChannelMenu = (() => {
 			if (!rail.hidden) {
 				const rowHeight = Number.parseFloat(getComputedStyle(rail).getPropertyValue('--weave-channel-row-size')) || 52;
 				const count = Math.max(0, Math.floor(rail.clientHeight / rowHeight));
-				// The companion can prepare a standalone launch only on the channel page.
-				const viaTwitch = window.top !== window || (settings.Получить('ttvLolPro') && settings.Получить('чРежимПлеера') === 2);
+				const viaTwitch = window.top !== window;
 				for (const row of records.slice(0, count)) {
 					const item = document.createElement('div');
 					item.className = 'weave-channel-row';

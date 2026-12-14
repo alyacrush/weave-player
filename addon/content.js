@@ -163,42 +163,11 @@ function livePlayerSurface() {
 	return surface?.clientHeight && surface.querySelector('video') ? surface : null;
 }
 
-// Twitch's live check can finish before its page player and other add-ons
-// have initialized. Wait for the same surface as embedded mode, never for play.
-function waitForPlaybackPage() {
-	cancelSurfaceWait?.();
-	if (livePlayerSurface()) return Promise.resolve();
-	return new Promise(resolve => {
-		const finish = () => {
-			window.clearInterval(poll);
-			window.clearTimeout(timeout);
-			cancelSurfaceWait = null;
-			resolve();
-		};
-		const poll = window.setInterval(() => { if (livePlayerSurface()) finish(); }, 75);
-		const timeout = window.setTimeout(finish, 1500);
-		cancelSurfaceWait = finish;
-	});
-}
-
-async function launchPlayer(address, automatic = false) {
+function launchPlayer(address, automatic = false) {
 	if (address.сСтраница !== 'ВОЗМОЖНО_ПРЯМАЯ_ТРАНСЛЯЦИЯ') return;
 	if (playerMode() === PLAYER_EMBEDDED && !address.лМобильнаяВерсия) {
 		waitForEmbeddedPlayer(address.сКодКанала);
 	} else if (playerMode() === PLAYER_PAGE) {
-		// Once we leave Twitch, the companion's page fetch hook is no longer available.
-		if (м_Настройки.Получить('ttvLolPro')) {
-			const generation = ++launchGeneration;
-			const source = location.pathname + location.search;
-			const current = () => generation === launchGeneration && source === location.pathname + location.search &&
-				playerMode() === PLAYER_PAGE;
-			await waitForPlaybackPage();
-			if (!current()) return;
-			try {
-				await browser.runtime.sendMessage({type: 'weave-prepare-playback', login: address.сКодКанала});
-			} catch (_) { /* Continue with the normal player. */ }
-			if (!current()) return;
-		}
 		if (!automatic) запретитьАвтоперенаправлениеЭтойСтраницы();
 		задатьАдресСтраницы(ПолучитьАдресНашегоПроигрывателя(address.сКодКанала), automatic);
 	}
@@ -592,9 +561,6 @@ function удалитьХвостыСтаройВерсии() {
 	удалитьХвостыСтаройВерсии();
 	м_Настройки.Восстановить().then(() => {
 		chrome.storage.onChanged.addListener((changes, area) => {
-			if (area === 'local' && Object.hasOwn(changes, 'ttvLolPro')) {
-				м_Настройки.Изменить('ttvLolPro', changes.ttvLolPro.newValue === true, true);
-			}
 			if (area !== 'local' || !Object.hasOwn(changes, PLAYER_MODE_KEY)) return;
 			const mode = changes[PLAYER_MODE_KEY].newValue ?? PLAYER_PAGE;
 			if (!Number.isInteger(mode) || mode < PLAYER_OFF || mode > PLAYER_PAGE || mode === playerMode()) return;

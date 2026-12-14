@@ -1291,7 +1291,7 @@
     "message": "How it works"
   },
   "W_TTV_HELP": {
-    "message": "When you open a channel on Twitch, request a guest token and quality list through the channel page. A third-party proxy may see your IP and Twitch server addresses."
+    "message": "Weave checks for higher quality after playback starts. For standalone mode, keep the Twitch directory open in the same window and Firefox container. The Twitch page receives the channel name. A proxy may see your IP and Twitch server addresses."
   },
   "W_TTV_INSTALL": {
     "message": "View TTV LOL PRO on Firefox Add-ons"
@@ -1304,6 +1304,9 @@
   },
   "W_TTV_PROXY": {
     "message": "Qualities via proxy"
+  },
+  "W_TTV_DIRECTORY": {
+    "message": "No open directory"
   },
   "W_TTV_NORMAL": {
     "message": "Regular Weave list"

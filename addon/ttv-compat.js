@@ -2,17 +2,18 @@
 
 // Firefox only. No external messaging API or access to another add-on's storage.
 (() => {
-	const pending = new Map();
+	const handoffs = new Map();
+	let generation = 0;
 	const player = browser.runtime.getURL('player.html');
 	const maxLength = 128 * 1024;
 
 	// Serialized by Firefox. Everything in MAIN is visible to Twitch and other
 	// page scripts. Never pass an account token, a real device ID or options here.
-	async function guestPlaylist(login, nonce, limit) {
-		const onChannel = () => window === window.top &&
+	async function guestPlaylist(login, nonce, limit, page) {
+		const onPage = () => window === window.top &&
 			['https://www.twitch.tv', 'https://m.twitch.tv'].includes(location.origin) &&
-			location.pathname.toLowerCase().replace(/\/$/, '') === '/' + login;
-		if (!onChannel()) return null;
+			location.origin + location.pathname === page;
+		if (!onPage()) return null;
 		const options = {
 			credentials: 'omit', cache: 'no-store', redirect: 'error',
 			referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(4500)
@@ -39,12 +40,12 @@
 		// may carry different quality limits. Retry once, only on that transition.
 		const initialFetch = window.fetch;
 		let token = await fetchToken().catch(() => null);
-		if (!onChannel() || options.signal.aborted) return null;
+		if (!onPage() || options.signal.aborted) return null;
 		if (window.fetch !== initialFetch) token = await fetchToken();
 		if (!token?.value || !token.signature || token.value.length > 16384 || token.signature.length > 256) return null;
 		const claims = JSON.parse(token.value);
 		if (claims.channel !== login || claims.ci_gb || (claims.user_id && claims.user_id !== '0') ||
-			claims.login || options.signal.aborted || !onChannel()) return null;
+			claims.login || options.signal.aborted || !onPage()) return null;
 		const params = new URLSearchParams({
 			allow_audio_only: 'true', allow_source: 'true', platform: 'web', cdm: 'wv',
 			player_backend: 'mediaplayer', reassignments_supported: 'true', supported_codecs: 'h264',
@@ -54,7 +55,7 @@
 		const response = await window.fetch('https://usher.ttvnw.net/api/channel/hls/' + login + '.m3u8?' + params, options);
 		if (!response.ok || Number(response.headers.get('content-length')) > limit) return null;
 		const body = await response.text();
-		return onChannel() && body.length <= limit ? body : null;
+		return onPage() && body.length <= limit ? body : null;
 	}
 
 	// Treat MAIN as untrusted. Only forward known master tags and absolute
@@ -82,7 +83,7 @@
 		return variants && !needsUrl ? lines.join('\n') + '\n' : null;
 	}
 
-	async function request(tabId, login) {
+	async function request(tabId, login, page) {
 		const nonce = crypto.randomUUID();
 		const path = 'https://usher.ttvnw.net/api/channel/hls/' + login + '.m3u8';
 		let timer, proxied = false;
@@ -98,7 +99,7 @@
 			const results = await Promise.race([
 				browser.scripting.executeScript({
 					target: {tabId, frameIds: [0]}, world: 'MAIN',
-					func: guestPlaylist, args: [login, nonce, maxLength]
+					func: guestPlaylist, args: [login, nonce, maxLength, page]
 				}),
 				new Promise(resolve => { timer = setTimeout(resolve, 5000); })
 			]);
@@ -112,62 +113,77 @@
 	}
 
 	function clear(tabId) {
-		clearTimeout(pending.get(tabId)?.timer);
-		pending.delete(tabId);
+		clearTimeout(handoffs.get(tabId)?.timer);
+		handoffs.delete(tabId);
 	}
 	browser.tabs.onRemoved.addListener(clear);
 	browser.storage.onChanged.addListener((changes, area) => {
 		if (area === 'local' && changes.ttvLolPro && changes.ttvLolPro.newValue !== true) {
-			for (const tabId of pending.keys()) clear(tabId);
+			generation++;
+			for (const tabId of handoffs.keys()) clear(tabId);
 		}
 	});
 
-	async function handle(message, sender) {
-		const tabId = sender.tab?.id;
-		if (sender.id !== browser.runtime.id || !Number.isInteger(tabId) || tabId < 0 || !sender.url) return null;
-		const source = new URL(sender.url);
-		if (message.type === 'weave-prepare-playback') {
-			// A Twitch SPA navigation can change the active tab without creating a
-			// new content script. Check its origin and the actual channel separately.
-			const top = new URL(sender.tab.url || sender.url);
-			const login = top.pathname.split('/')[1].toLowerCase();
-			if (sender.frameId !== 0 || source.origin !== top.origin ||
-				!['https://www.twitch.tv', 'https://m.twitch.tv'].includes(top.origin) ||
-				!/^\/[a-z0-9_]{1,25}\/?$/i.test(top.pathname) || login !== message.login?.toLowerCase()) return null;
-			clear(tabId);
-			if ((await browser.storage.local.get('ttvLolPro')).ttvLolPro !== true) return null;
-			const entry = {login, timer: setTimeout(() => clear(tabId), 15000)};
-			pending.set(tabId, entry);
-			try {
-				const body = await request(tabId, login);
-				if (pending.get(tabId) === entry) entry.body = body;
-			} finally {
-				if (pending.get(tabId) === entry && !entry.body) clear(tabId);
-			}
-			return null; // No playlist or proxy details go back to the content script.
-		}
+	// Limit standalone playback to one already-open directory in the same
+	// Firefox window and cookie store. Never wake, create or navigate a tab.
+	async function directory(tab) {
+		if (!Number.isInteger(tab.windowId) || !tab.cookieStoreId) return null;
+		const tabs = await browser.tabs.query({
+			windowId: tab.windowId,
+			url: ['https://www.twitch.tv/directory*', 'https://m.twitch.tv/directory*']
+		});
+		const candidates = tabs.filter(other => other.windowId === tab.windowId &&
+			other.id !== tab.id && other.cookieStoreId === tab.cookieStoreId &&
+			other.incognito === tab.incognito && other.status === 'complete' &&
+			!other.discarded && !other.hidden && /^https:\/\/(www|m)\.twitch\.tv\/directory(?:[/?#]|$)/.test(other.url));
+		return candidates.find(other => other.id === tab.openerTabId) ?? candidates[0];
+	}
 
-		if (sender.url.split(/[?#]/, 1)[0] !== player) return null;
+	async function handle(sender) {
+		const tab = sender.tab;
+		if (sender.id !== browser.runtime.id || !Number.isInteger(tab?.id) || tab.id < 0 ||
+			sender.url?.split(/[?#]/, 1)[0] !== player) return null;
+		const source = new URL(sender.url);
 		const login = source.searchParams.get('channel')?.toLowerCase();
 		if (!login || !/^[a-z0-9_]{1,25}$/.test(login)) return null;
-		const enabled = async () => (await browser.storage.local.get('ttvLolPro')).ttvLolPro === true;
+		const start = generation;
+		const enabled = async () => (await browser.storage.local.get('ttvLolPro')).ttvLolPro === true && start === generation;
 		if (!await enabled()) return null;
-		if (sender.frameId === 0) {
-			const entry = pending.get(tabId);
-			clear(tabId);
-			return entry?.login === login ? entry.body ?? null : null;
+
+		let target;
+		const standalone = sender.frameId === 0;
+		if (standalone) {
+			if (tab.url !== sender.url || source.searchParams.has('embedded')) return null;
+			const entry = handoffs.get(tab.id);
+			clear(tab.id);
+			if (entry?.login === login && entry.expires > Date.now()) return entry.body;
+			target = await directory(tab);
+			if (!target) return {noDirectory: true};
+		} else {
+			if (!(sender.frameId > 0) || source.searchParams.get('embedded') !== '1' || !tab.url) return null;
+			const top = new URL(tab.url);
+			if (!['https://www.twitch.tv', 'https://m.twitch.tv'].includes(top.origin) ||
+				top.pathname.toLowerCase().replace(/\/$/, '') !== '/' + login) return null;
+			target = tab;
+			clear(tab.id);
 		}
-		if (source.searchParams.get('embedded') !== '1' || !sender.tab.url) return null;
-		const top = new URL(sender.tab.url);
-		if (!['https://www.twitch.tv', 'https://m.twitch.tv'].includes(top.origin) ||
-			top.pathname.toLowerCase().replace(/\/$/, '') !== '/' + login) return null;
-		const body = await request(tabId, login);
-		return body && await enabled() ? body : null;
+		if (start !== generation) return null;
+		const page = new URL(target.url);
+		const body = await request(target.id, login, page.origin + page.pathname);
+		if (!body || !await enabled()) return null;
+		if (!standalone) {
+			// A quick switch from embedded to standalone can reuse this result
+			// once, even when the channel was the only Twitch page.
+			const current = await browser.tabs.get(tab.id);
+			if (current.url !== tab.url || start !== generation) return null;
+			clear(tab.id);
+			handoffs.set(tab.id, {login, body, expires: Date.now() + 15000,
+				timer: setTimeout(() => clear(tab.id), 15000)});
+		}
+		return body;
 	}
 
 	browser.runtime.onMessage.addListener((message, sender) => {
-		if (message?.type === 'weave-prepare-playback' || message?.type === 'weave-get-playback') {
-			return handle(message, sender).catch(() => null);
-		}
+		if (message?.type === 'weave-get-playback') return handle(sender).catch(() => null);
 	});
 })();

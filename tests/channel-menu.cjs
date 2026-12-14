@@ -241,7 +241,7 @@ async function checkSettingsEditor(page) {
    Test.settings.чРежимПлеера = 2;
    Test.events['окно-открыто-главноеменю'].forEach(fn=>fn());
   });
-  await page.waitForFunction(()=>document.querySelector('.weave-channel-link')?.href==='https://www.twitch.tv/channel1',null,{timeout:3000});
+  assert.equal(await favourite.getAttribute('href'),'https://weave.test/player.html?channel=channel1');
   assert.equal(await favourite.getAttribute('target'),'_top');
   await page.evaluate(()=>{const toggle=document.getElementById('weave-show-channels');toggle.checked=false;toggle.dispatchEvent(new Event('change'))});
   assert.equal(await page.locator('#weave-channel-rail').isVisible(),false);

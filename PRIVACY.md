@@ -1,6 +1,6 @@
 # Weave privacy notes
 
-These notes describe the Firefox test build 2026.12.14.3.
+These notes describe the Firefox test build with asynchronous quality checks.
 
 ## Watching a stream
 
@@ -16,11 +16,17 @@ messages in the chat panel. See the [Twitch privacy notice][twitch].
 ## Optional TTV LOL PRO compatibility
 
 This setting is off by default. Weave requests the optional scripting permission
-when you enable it and releases it when you turn it off. In standalone mode,
-opening a favorite with compatibility enabled visits the Twitch channel first.
-Weave asks the Twitch page for a guest playback token and a second list of
-stream qualities. If the page's network handler changes while the token is
-loading, Weave requests a fresh token once. These requests include the channel login and
+when you enable it and releases it when you turn it off. After playback
+starts, Weave can request a guest playback token and a second list of stream
+qualities through the Twitch page. The embedded player uses the current channel.
+The standalone player uses one open Twitch directory tab in the same Firefox
+window and cookie store. It prefers the tab that opened the player. The
+directory page can see which channel you are watching. Weave does not open a
+tab for this check. If no eligible page or recent list is available, the
+player keeps its regular quality options.
+
+If the page's network handler changes during the token request, Weave
+requests a fresh token once. These requests include the channel name and
 temporary random IDs. Weave omits cookies and does not pass your account
 credentials to this code. The regular Weave requests described above still run.
 
@@ -31,10 +37,10 @@ policy and settings apply. Weave does not select a proxy or change routing
 for video segments, chat or the rest of Firefox.
 
 Weave checks whether Firefox reported a proxy for the extra quality list.
-This does not identify which extension routed the request. When opening a
-standalone player, Weave keeps the list in memory for one handoff in the
-same tab for up to 15 seconds. The compatibility feature does not save that
-list or the guest token to extension storage.
+This does not identify which extension routed the request. After a successful check
+in the embedded player, Weave keeps the list in memory for up to 15 seconds.
+The standalone player can reuse it once for the same channel in the same tab.
+Weave does not save that list or the guest token to extension storage.
 
 ## Settings and reports
 
