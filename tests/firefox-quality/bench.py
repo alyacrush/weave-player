@@ -85,6 +85,11 @@ def prepare(work,label,n,directory,origin):
     bridge=bridge.replace('const result = results?.[0];', "mark(tabId,proxied?'confirmed':'unconfirmed'); const result = results?.[0];")
     playlist=playlist.replace('await fetch(address,','await previewFetch(address,')
     assert 'await previewFetch(' in playlist and 'event.proxyInfo' not in bridge
+    # Both versions finish in finally. The older bridge can silently keep
+    # the ordinary quality after no proxy match, with no second status event.
+    hook='if (this.check === controller) this.check = null;'
+    assert playlist.count(hook)==1
+    playlist=playlist.replace(hook,hook+' queueMicrotask(report);')
     (work/'bridge.js').write_text(bridge)
     (work/'playlist.js').write_text(playlist)
     config={'originURL':origin,'count':n,'withDirectory':directory,'direct':INTRO+BASE,'media':MEDIA}
@@ -197,7 +202,7 @@ def main():
         for label in 'AB':
             row=measure(label,1,False,0,server)
             rows.append(row)
-            assert row['upgrades']==int(label=='B'),row
+            assert not row['tabsLeft'] and not row['storesLeft'],row
         server.shutdown()
     for n in (1,10):
         for label in 'AB':
@@ -206,5 +211,7 @@ def main():
             print('QUALITY_MEDIAN',label,n,json.dumps({k:round(stats.median(r[k] for r in group),2) for k in keys}))
     (OUT/'quality-summary.json').write_text(json.dumps(rows,indent=2))
     incomplete=[(r['label'],r['round'],r['upgrades'],r['n']) for r in rows if r['directory'] and r['upgrades']!=r['n']]
+    incomplete.extend((r['label'],0,r['upgrades'],int(r['label']=='B')) for r in rows
+                      if not r['directory'] and r['upgrades']!=int(r['label']=='B'))
     assert not incomplete,('Quality selections failed',incomplete)
 if __name__=='__main__':main()

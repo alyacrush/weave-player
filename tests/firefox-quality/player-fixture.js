@@ -11,12 +11,7 @@ function report(){
   ctl.postMessage({done:Date.now(),ms:Date.now()-startQuality,status,selected,frames:frames(),frames0});
  }
 }
-const field={set textContent(value){
- status=value;
- if(value==='W_TTV_NORMAL'||value==='W_TTV_CHECKING'||value==='W_TTV_MEDIA')return;
- if(value==='W_TTV_PROXY' && selected!==1080)return;
- report();
-}};
+const field={set textContent(value){status=value;}};
 const noop=()=>{};
 const СОСТОЯНИЕ_ОСТАНОВКА=0,СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ=1,СОСТОЯНИЕ_СМЕНА_ВАРИАНТА=9,
  СОСТОЯНИЕ_ЗАВЕРШЕНИЕ_ТРАНСЛЯЦИИ=3,ОБРАБОТКА_ЗАГРУЖЕН=2,ОБРАБОТКА_ЖДЕТ_ЗАГРУЗКИ=0,
@@ -27,7 +22,7 @@ const Ждать=(_,ms)=>ms===-Infinity?Promise.resolve():new Promise(()=>{});
 const ДобавитьОбработчикИсключений=fn=>fn,м_Журнал=new Proxy({},{get:()=>noop});
 const м_Статистика={РазобранСписокСегментов:noop,ДобавленыСегментыВОчередь:noop};
 const м_События={ПослатьСобытие:(_, [variants,active])=>{
- if(active){selected=active.height;if(selected===1080)queueMicrotask(report);}
+ if(active)selected=active.height;
 }};
 const г_моОчередь={Добавить:item=>item};
 class Сегмент{constructor(stage,data){this.data=data;}}
