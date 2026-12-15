@@ -151,6 +151,7 @@ async function checkPlayerLanguage(document, lang, catalog) {
 	assert.equal(await document.locator('html').getAttribute('lang'), lang);
 	assert.equal(await document.locator('[data-i18n="F0682^A0682"]').textContent(), catalog.F0682.message);
 	assert.equal(await document.locator('label[for=weave-ttv]').textContent(), catalog.W_TTV_SETTING.message);
+	assert.equal(await document.locator('[data-i18n=W_TTV_DIRECTORY]').textContent(), catalog.W_TTV_DIRECTORY.message);
 	assert.equal(await document.locator('.weave-ttv-details a').getAttribute('href'), 'https://addons.mozilla.org/firefox/addon/ttv-lol-pro/');
 	assert.equal(await document.locator('[data-i18n="^StatTip01"]').getAttribute('title'), catalog.StatTip01.message);
 }

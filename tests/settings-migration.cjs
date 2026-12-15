@@ -27,13 +27,19 @@ function profile(initial) {
   assert.deepEqual(p.data.weaveChannelHistory,history);assert.deepEqual(p.data.futurePreference,{keep:true});
   if(version===999)assert.equal(p.data.чВерсияНастроек,999);
   assert.equal(p.settings.Получить('ttvLolPro'),false);
+  assert.equal(p.settings.Получить('ttvUseDirectory'),false);
+  p.settings.Изменить('ttvUseDirectory',true);
   p.settings.Изменить('ttvLolPro',true);
+  p.settings.Изменить('сНазваниеВарианта','480p');
   p.settings.Изменить('menuLinkMyClips',2);p.settings.СохранитьИзменения();
   const reopened=profile(p.data);await reopened.settings.Восстановить();
   assert.equal(reopened.settings.Получить('menuLinkMyClips'),2);
   assert.equal(reopened.settings.Получить('ttvLolPro'),true);
+  assert.equal(reopened.settings.Получить('ttvUseDirectory'),true);
+  assert.equal(reopened.settings.Получить('сНазваниеВарианта'),'480p');
  }
  const fresh=profile({});await fresh.settings.Восстановить();assert.equal(fresh.settings.Получить('menuLinkCategories'),2);assert.equal(fresh.settings.Получить('menuLinkAllChannels'),1);
+ assert.equal(fresh.settings.Получить('сНазваниеВарианта'),'CoolCmd');
  const customized=profile({чВерсияНастроек:2,menuLinkAllChannels:2,menuLinkCategories:1});await customized.settings.Восстановить();assert.equal(customized.settings.Получить('menuLinkAllChannels'),2);assert.equal(customized.settings.Получить('menuLinkCategories'),1);
  const damaged=profile({чВерсияНастроек:2,чГромкость2:'wrong type',showFrequentChannels:false,menuLinkFollowing:9,weaveChannelHistory:history});
  await damaged.settings.Восстановить();damaged.settings.СохранитьИзменения();

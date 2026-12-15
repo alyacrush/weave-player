@@ -12,6 +12,11 @@ async function checkCompanionLayout(page) {
  assert.ok(await page.locator('#weave-ttv-status').isVisible());
  await summary.press('Space');
  assert.ok(await info.locator('a').isVisible());
+ const directory = info.locator('#weave-directory');
+ assert.ok(await directory.isVisible());
+ assert.equal(await directory.isChecked(),false);
+ await directory.check();
+ assert.equal(await directory.isChecked(),true);
  for (const [width,height,scale] of [[1280,900,100],[501,541,125],[320,240,150]]) {
   await page.setViewportSize({width,height});
   const layout = await info.evaluate((node,percent) => {

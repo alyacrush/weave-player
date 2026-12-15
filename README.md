@@ -36,6 +36,27 @@ opens, only for visible channels, with a three-minute cache and no background po
 On the standalone page, Weave remembers the dark theme selected in the Twitch
 chat settings when you close chat or open another channel.
 
+## Quality in this test build
+
+**Best** selects the highest available quality by default. Choose a specific
+quality to keep it even if a higher option appears.
+
+**TTV LOL PRO compatibility** is optional and off by default. To try it,
+enable it under **Additional features**, grant the requested permissions
+and start a stream. The video starts before Weave checks for more qualities.
+Open **How quality checks work** to see the status.
+
+The embedded player uses the current channel page. Standalone players can
+share one muted, hidden Twitch tab in a temporary Firefox container. Weave
+checks up to three streams at once. It closes the tab after five idle seconds
+or when you stop the last related stream. Firefox may alert you the first
+time Weave hides a tab.
+
+To try an existing tab first, select **Use an open Twitch directory tab**
+under **How quality checks work**. This option is off by default. Scripts
+in that tab can see the channel name and guest requests. You can leave chat
+and all other Twitch tabs closed. Quality depends on the stream and proxy.
+
 ## Privacy
 
 Weave keeps settings, channel history and diagnostic reports on your device.

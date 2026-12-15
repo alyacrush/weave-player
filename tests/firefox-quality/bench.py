@@ -72,24 +72,12 @@ def sources(work,label):
     s=Path('addon/player.js').read_text()
     playlist=(s[s.index('class ОтменаОбещания'):s.index('function Ждать(')] +
               s[s.index('const м_Список ='):s.index('const м_Преобразователь =')])
-    (work/'bridge.js').write_text(bridge)
-    (work/'playlist.js').write_text(playlist)
-    original=bridge
-    subprocess.run(['git','apply','--no-index',str(HERE/'isolated.patch')],cwd=work,check=True)
-    bridge,playlist=[(work/f).read_text() for f in ('bridge.js','playlist.js')]
-    if label=='A':
-        # Compare the same response join in both designs. Preserve the old
-        # directory lookup and concurrent requests, with no tab creation.
-        directory=original[original.index('async function directory('):original.index('async function handle(')]
-        bridge=bridge[:bridge.index('async function isolated(')] + directory + """
-    async function isolated(job) {
-        const target = await directory(job.tab);
-        if (!target) return null;
-        const page = new URL(target.url);
-        return request(target.id, job.login, page.origin + page.pathname, job.controller.signal);
-    }
-    """ + bridge[bridge.index('function drain()'):]
-        bridge=bridge.replace('const limit = 2;', 'const limit = 10;')
+    # Freeze the 2026.12.15.2 bridge from the earlier isolated.patch.
+    # All four arms use the current player, the same video and the same router.
+    if label=='B': bridge=(HERE/'baseline.js').read_text()
+    if label=='C':
+        assert 'const limit = 3;' in bridge
+        bridge=bridge.replace('const limit = 3;', 'const limit = 2;')
     return bridge,playlist
 
 def install_fixture_router(driver,port):
@@ -111,10 +99,8 @@ def install_fixture_router(driver,port):
 def prepare(work,label,n,directory,origin,mode='normal'):
     bridge,playlist=sources(work,label)
     # No public requests and no changes to Firefox's proxy confirmation.
-    bridge=bridge.replace("url: ['https://www.twitch.tv/directory*', 'https://m.twitch.tv/directory*']",
+    bridge=bridge.replace("url: ['https://www.twitch.tv/directory*']",
                           "url: ['http://127.0.0.1/directory*']")
-    bridge=bridge.replace(r"/^https:\/\/(www|m)\.twitch\.tv\/directory(?:[/?#]|$)/.test(other.url)",
-                          "other.url===originURL+'/directory'")
     for host in ('www.twitch.tv','m.twitch.tv'):
         bridge=bridge.replace('https://'+host,origin)
     master=origin if mode=='direct' else 'http://media.weave.invalid'
@@ -132,14 +118,13 @@ def prepare(work,label,n,directory,origin,mode='normal'):
             'function observe(event) { setTimeout(() => received(event), 150); } function received(event) {')
     playlist=playlist.replace('await fetch(address,','await previewFetch(address,')
     assert 'await previewFetch(' in playlist and 'event.proxyInfo' in bridge and 'mark(nonce' in bridge
-    # Both versions finish in finally. The older bridge can silently keep
-    # the ordinary quality after no proxy match, with no second status event.
+    # Report when the player has finished previewing the chosen variant.
     hook='if (this.check === controller) this.check = null;'
     assert playlist.count(hook)==1
     playlist=playlist.replace(hook,hook+' queueMicrotask(report);')
     (work/'bridge.js').write_text(bridge)
     (work/'playlist.js').write_text(playlist)
-    config={'originURL':origin,'count':n,'withDirectory':directory,'direct':INTRO+BASE,'media':MEDIA}
+    config={'useDirectory':label=='A','originURL':origin,'count':n,'withDirectory':directory,'direct':INTRO+BASE,'media':MEDIA}
     (work/'config.js').write_text('const '+','.join(k+'='+json.dumps(v) for k,v in config.items())+';')
     for f in ['control.js','player-fixture.js']: shutil.copyfile(HERE/f,work/f)
     (work/'player.html').write_text('<!doctype html><meta charset=utf-8><video muted loop width=640></video>'+
@@ -177,7 +162,7 @@ def summarize(raw):
     def cpu(rows):
         return 100*(rows[-1][1]-rows[0][1])/(rows[-1][0]-rows[0][0])
     def mem(rows):return stats.median(r[2] for r in rows)
-    # Capture the entire check, including the last two queued helpers.
+    # Keep fixed CPU windows for comparison with the previous run.
     burst=[r for r in samples if t('check')-60<=r[0]<=t('check')+2000]
     total=[r for r in samples if t('check')-60<=r[0]<=t('check')+4000]
     full=[r for r in samples if t('check')-60<=r[0]<=t('done')+300]
@@ -187,7 +172,7 @@ def summarize(raw):
     result=dict(mode=raw['mode'],label=raw['label'],n=raw['n'],directory=raw['directory'],round=raw['round'],
         start=phases['playing']['startup'],first=done['first'],last=done['last'],
         pss0=mem(quiet),peak=max(r[2] for r in full)-mem(quiet),tail=mem(after)-mem(quiet),
-        cpu0=cpu(quiet),cpu2s=cpu(burst)*20,cpu4s=cpu(total)*40,cpuAfter=cpu(after),
+        cpuCycle=samples[-1][1]-total[0][1],cpu0=cpu(quiet),cpu2s=cpu(burst)*20,cpu4s=cpu(total)*40,cpuAfter=cpu(after),
         stores=done['created'],concurrent=done['peakHelpers'],tabsLeft=phases['end']['tabsLeft'],
         storesLeft=phases['end']['storesLeft'],calls=dict(raw['calls']),
         upgrades=sum(r['selected']==1080 for r in done['results']),
@@ -231,7 +216,7 @@ def measure(label,n,directory,round_no,server,mode='normal'):
             result=summarize(raw)
             print('QUALITY_ROW',json.dumps(result))
             if result['rejected'] or result['upgrades']!=n:print('TRACE',json.dumps(server.phases['end']['traces']))
-            if mode=='normal' and directory and not result['proxy']:
+            if mode=='normal' and directory and label=='B' and not result['proxy']:
                 raise AssertionError(('Fixture proxy missing',result))
             return result
 
@@ -242,36 +227,35 @@ def main():
         request_queue_size=64
     with LocalServer(('127.0.0.1',0),Fixture) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        for n in [1,10]:
-            for i,order in enumerate(['AB','BA','AB','BA']):
+        # A = open directory, B = isolated per player, C/D = shared at 2/3.
+        # Alternate order to distribute warm-up and runner drift.
+        for n,orders in [(1,['ABD','DBA']),(10,['BCDA','ADCB','CDAB','BADC'])]:
+            for i,order in enumerate(orders):
                 for label in order:
                     row=measure(label,n,True,i+1,server)
                     rows.append(row)
                     if row['upgrades']!=n:
                         print('::warning::Incomplete quality selection',label,n,i+1,row['upgrades'])
                     assert not row['tabsLeft'] and not row['storesLeft'],row
-        for label in 'AB':
-            row=measure(label,1,False,0,server)
-            rows.append(row)
-            assert not row['tabsLeft'] and not row['storesLeft'],row
-        for mode,idx,n in [('normal',5,10),('delayed',6,10),('direct',7,1)]:
-            rows.append(measure('B',n,False,idx,server,mode))
+        for label,mode,idx,n in [('A','normal',5,5),('D','delayed',6,10),('D','direct',7,1)]:
+            rows.append(measure(label,n,False,idx,server,mode))
         server.shutdown()
     for n in (1,10):
-        for label in 'AB':
+        for label in ('ABD' if n==1 else 'ABCD'):
             group=[r for r in rows if r['label']==label and r['n']==n and r['directory']]
-            keys='start first last pss0 peak tail cpu0 cpu2s cpu4s cpuAfter dropped upgrades'.split()
+            keys='start first last pss0 peak tail cpu0 cpu2s cpu4s cpuCycle cpuAfter dropped upgrades'.split()
             print('QUALITY_MEDIAN',label,n,json.dumps({k:round(stats.median(r[k] for r in group),2) for k in keys}))
     (OUT/'quality-summary.json').write_text(json.dumps(rows,indent=2))
     incomplete=[(r['label'],r['round'],r['upgrades'],r['n']) for r in rows if r['directory'] and r['upgrades']!=r['n']]
     for r in rows:
-        wanted = r['n'] if (r['directory'] or r['label']=='B') and r['mode']!='direct' else 0
-        requests = 0 if r['label']=='A' and not r['directory'] else r['n']
+        wanted = r['n'] if r['mode']!='direct' else 0
+        requests = r['n']
         assert r['calls'].get('tokenViaProxy',0)==requests and r['calls'].get('master',0)==requests,r
         assert r['calls'].get('viaProxy',0)==r['proxy']==wanted,r
         assert r['calls'].get('preview',0)==r['upgrades'],r
-        assert not r['tabsLeft'] and not r['storesLeft'] and r['concurrent']<=2,r
-        assert r['stores']==(r['n'] if r['label']=='B' else 0),r
+        assert not r['tabsLeft'] and not r['storesLeft'] and r['concurrent']<=(2 if r['label']=='B' else 1),r
+        expected=0 if r['label']=='A' and r['directory'] else r['n'] if r['label']=='B' else 1
+        assert r['stores']==expected,r
         if r['mode']=='delayed': assert r['late']>0,r
         if r['mode']=='direct': assert r['status']=={'W_TTV_DIRECT':1},r
         if not r['directory'] and r['upgrades']!=wanted:

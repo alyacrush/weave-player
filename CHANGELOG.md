@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased (asynchronous quality check)
+## 2026.12.15.3 (test build)
+
+- Share one temporary Firefox tab for standalone quality checks. Close it after five idle seconds or when the last related stream stops.
+- Optionally reuse a background Twitch directory in the same window and cookie store. This requires a separate opt-in.
+- Limit extra checks to three, prioritize the selected stream and allow up to twelve seconds including time in the queue. Preserve the normal stream and manual choices.
+
+## 2026.12.15.2 (test build)
+
+- Match the quality list to its Firefox network event even if the list arrives first. Allow up to 500 ms for a missing event while the video keeps playing. Keep the original quality if Firefox cannot confirm the proxy.
+- Cancel the check when the temporary tab closes. Release the slot for the next stream.
+
+## 2026.12.15.1 (test build)
+
+- Check each standalone stream in a temporary Firefox container. Allow two checks at a time. No open Twitch tab is required.
+- Show **Best** in the quality selector. Keep a manual choice when a higher quality becomes available.
+
+## 2026.12.14.3-async (test build)
 
 - Start playback before checking for additional qualities. Keep manual quality choices and verify the higher playlist before switching. Favorites open directly in the standalone player.
 - In standalone mode, use an existing Twitch directory tab in the same Firefox window and container. A quick switch from embedded mode can reuse its result once for 15 seconds. Without either, playback continues normally. No extra tabs open.

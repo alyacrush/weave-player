@@ -18,9 +18,7 @@ const direct = intro + low + small;
 const guest = intro + high + (low + small).replaceAll('.m3u8','-guest.m3u8');
 const media = '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,live\nchunk.m4s\n';
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const get = {type:'weave-get-playback'};
 const tab = {id:71, windowId:3, incognito:false, cookieStoreId:'firefox-default', status:'complete', url:channel};
-const catalog = {...tab,id:56,url:'https://www.twitch.tv/directory/following/live'};
 
 const twitch = {id, frameId: 0, url: channel, tab};
 const standalone = {id, frameId: 0, url: player, tab:{...tab, url:player}};
@@ -45,66 +43,224 @@ function testLaunch() {
 	assert.deepEqual(events,['open','open','embed']);
 }
 
+function testSelector() {
+	const source = read('player.js');
+	const handler = source.slice(source.indexOf('const ОбработатьИзменениеВариантаТрансляции ='),
+		source.indexOf('const ОбработатьИзменениеГромкостиКолесом ='));
+	const render = source.slice(source.indexOf('function ОбновитьСписокВариантовТрансляции('),
+		source.indexOf('function обработатьНачалоРекламы()',source.indexOf('function ОбновитьСписокВариантовТрансляции(')));
+	let saved = 'CoolCmd';
+	const choices = [], select = [];
+	select.add = item => select.push(item);
+	const api = vm.runInNewContext(handler + render + '({render:ОбновитьСписокВариантовТрансляции,change:ОбработатьИзменениеВариантаТрансляции})', {
+		м_Журнал:{Окак:noop}, м_Настройки:{Получить:()=>saved}, ДобавитьОбработчикИсключений:fn=>fn,
+		м_Список:{ИзменитьВариантТрансляции:index=>choices.push(index)},
+		Узел:()=>select, Текст:k=>k, Option:class {constructor(text,value,defaultSelected,selected){Object.assign(this,{text,selected});}}
+	});
+	const variants = [{сНазвание:'1080p60 (source)'},{сНазвание:'720p'}];
+	api.render([variants,variants[0]]);
+	assert.equal(select[0].text,'W_BEST · 1080p');
+	assert.deepEqual(select.map(item=>item.selected),[true,false,false]);
+	saved='720p';
+	api.render([variants,variants[1]]);
+	assert.deepEqual(select.map(item=>item.selected),[false,false,true]);
+	for (const selectedIndex of [2,1,0,-1]) api.change({target:{selectedIndex}});
+	assert.deepEqual(choices,[1,0,-1]);
+	api.render([null,null]);
+	assert.equal(select.length,0);
+	assert.ok(select.disabled);
+}
+
 async function testBridge() {
-	let receive, observer, removed, changed, timeout, expire, filterId;
-	let tabs = [], queries = 0;
-	let enabled = false, calls = [], route = 'https', body = guest, user = null;
-	let location = new URL(channel), mismatch = {}, fail = '', options;
+	let connect, changed, nextId = 100, peak = 0, enabled = false, allowed = true;
+	let route = 'https', body = guest, user = null, mismatch = {}, fail = '', options, calls = [];
+	let currentPage = channel, delay, gates = [];
+	const notifications = [];
+	let useDirectory = false, candidate = null, mediaPresent = false, searches = 0, seq = 0;
+	const activated = subscribersEvent();
+	function subscribersEvent() {
+		const listeners = new Set();
+		return {addListener:fn=>listeners.add(fn), fire:event=>listeners.forEach(fn=>fn(event))};
+	}
+	const timers = new Map(), helpers = new Map(), stores = new Set(), created = [], deleted = [];
+	const subscribers = () => {
+		const map = new Map();
+		return {
+			addListener(fn, filter) {map.set(fn,filter?.tabId);},
+			removeListener(fn) {map.delete(fn);},
+			fire(id, ...args) {
+				let result;
+				for (const [fn, filterId] of map) {
+					if (filterId === id || filterId === undefined) result = fn(...args) ?? result;
+				}
+				return result;
+			},
+			get count() {return map.size;}
+		};
+	};
+	const updates = subscribers(), responses = subscribers(), blocks = subscribers(), removed = subscribers();
+	const manifest = JSON.parse(read('manifest.json'));
+	assert.ok(manifest.optional_permissions.includes('tabHide'));
+	assert.ok(manifest.permissions.includes('contextualIdentities'));
 	const api = {
-		runtime: {id, getURL: () => player.split('?')[0], onMessage:{addListener: fn => receive = fn}},
-		storage: {local:{get:async () => ({ttvLolPro:enabled})}, onChanged:{addListener: fn => changed = fn}},
-		tabs: {onRemoved:{addListener: fn => removed = fn},get:async () => tab,
-			query: async filter => {
-				queries++;
-				assert.equal(filter.windowId,tab.windowId);
-				assert.ok(filter.url.every(url=>url.includes('/directory')));
-				return tabs;
-			}},
-		webRequest: {onResponseStarted: {
-			addListener(fn, filter) {filterId = filter.tabId; observer = fn;},
-			removeListener(fn) {assert.equal(fn, observer); observer = null;}
-		}},
+		runtime: {id, getURL: () => player.split('?')[0], getManifest:()=>manifest, onConnect:{addListener: fn => connect = fn}},
+		storage: {local:{get:async () => ({ttvLolPro:enabled,ttvUseDirectory:useDirectory})}, onChanged:{addListener: fn => changed = fn}},
+		permissions: {onRemoved:subscribers(), remove:async()=>true, contains: async () => allowed},
+		contextualIdentities: {
+			async create({name}) {
+				const cookieStoreId = 'firefox-container-' + nextId++;
+				stores.add(cookieStoreId);
+				created.push({cookieStoreId,name});
+				peak = Math.max(peak,stores.size);
+				if (fail === 'late-create') await delay.promise;
+				return {cookieStoreId};
+			},
+			async remove(store) {
+				assert.ok(stores.delete(store));
+				assert.ok(![...helpers.values()].some(t=>t.cookieStoreId===store));
+				deleted.push(store);
+			}
+		},
+		tabs: {
+			onUpdated:updates, onRemoved:removed, onActivated:activated,
+			async create(args) {
+				assert.ok(stores.has(args.cookieStoreId));
+				assert.equal(args.url,'about:blank');
+				assert.equal(args.active,false);
+				assert.equal(args.muted,true);
+				if (fail === 'create') throw new Error('test');
+				const item = {...args, id:nextId++, hidden:false};
+				helpers.set(item.id,item);
+				return item;
+			},
+			async hide(id) {
+				if (fail === 'hide') return [];
+				helpers.get(id).hidden=true;
+				return [id];
+			},
+			async update(id, {url}) {
+				const current = helpers.get(id);
+				assert.ok(current.hidden);
+				assert.ok(url.startsWith('https://www.twitch.tv/'));
+				assert.ok(url.includes('?weave=0&weave-check=1#weave-quality-'));
+				assert.equal(blocks.fire(id,{tabId:id,type:'main_frame',url:url.split('#')[0],method:'GET'}),undefined);
+				for (const type of ['media','script','image','sub_frame','websocket']) {
+					assert.equal(blocks.fire(id,{tabId:id,type,url:channel,method:'GET'}).cancel,true);
+				}
+				current.url=url;
+				if (fail === 'update') throw new Error('test');
+				if (fail === 'loading') return;
+				if (fail === 'redirect') {
+					current.url = channel + '/clips';
+					updates.fire(id,id,{url:current.url},current);
+					return;
+				}
+				if (fail === 'reveal') {
+					current.hidden=false;
+					updates.fire(id,id,{hidden:false},current);
+					return;
+				}
+				current.status='complete';
+				updates.fire(id,id,{status:'complete'},current);
+			},
+			async get(id) {return candidate?.id===id?candidate:helpers.get(id);},
+			async remove(id) {assert.ok(helpers.delete(id));},
+			async query({cookieStoreId,url}) {
+				if (url) {searches++;return candidate?[candidate]:[];}
+				assert.ok(stores.has(cookieStoreId));
+				return [...helpers.values()].filter(item=>item.cookieStoreId===cookieStoreId);
+			}
+		},
+		webRequest: {onBeforeRequest: blocks, onResponseStarted: responses},
 		scripting: {async executeScript(args) {
+			if (args.world==='ISOLATED') return [{frameId:0,result:!mediaPresent}];
+			if (args.args.length===1) return [];
 			options = args;
+			const tabId = args.target.tabId;
+			const helper = helpers.get(tabId);
 			if (fail === 'timeout') return new Promise(() => {});
 			if (fail === 'permission') throw new Error('Unavailable');
-			const page = {top: null, fetch: async (target, init) => {
-				calls.push({target, init});
+			if (fail === 'hold') {
+				const wait = Promise.withResolvers();
+				gates.push(wait);
+				await wait.promise;
+			}
+			const location = new URL(helper?.url ?? (candidate?.id===tabId?candidate.url:currentPage));
+			const login=args.args[0];
+			const requestId='mock-'+(++seq);
+			const page = {top: null, addEventListener:noop, removeEventListener:noop, fetch: async (target, init) => {
+				calls.push({target, init, tabId});
+				const outgoing={tabId,requestId,frameId:0,url:target,type:'xmlhttprequest',method:init.method || 'GET'};
+				assert.equal(blocks.fire(tabId,outgoing),undefined);
+				if (helper) {
+					const event = outgoing;
+					if (event.method==='GET') assert.ok(blocks.fire(tabId,{...event,url:target+'bad'}).cancel);
+					assert.equal(blocks.fire(tabId,{...event,method:'OPTIONS'}),undefined);
+				}
 				if (target === 'https://gql.twitch.tv/gql') return Response.json({data:{
-					streamPlaybackAccessToken:{value: JSON.stringify({channel:'example',user_id:user}),signature:'test'}
+					streamPlaybackAccessToken:{value: JSON.stringify({channel:JSON.parse(init.body).variables.login,user_id:user}),signature:'test'}
 				}});
-				observer({url:target, tabId:filterId, frameId:0, method:'GET', statusCode:200, proxyInfo:{type:route}, ...mismatch});
-				return new Response(body);
+				const event = {url:target, requestId,tabId, frameId:0, method:'GET', statusCode:200, proxyInfo:{type:route}, ...mismatch};
+				const notify = (changes={}) => responses.fire(tabId,{...event,...changes});
+				if (fail === 'late-response') notifications.push(notify);
+				else notify();
+				return new Response(body.replaceAll('high.m3u8', login + '.m3u8'));
 			}};
 			page.top = page;
-			const func = vm.runInNewContext('(' + args.func + ')', {window:page,location,URLSearchParams,crypto,AbortSignal});
+			const func = vm.runInNewContext('(' + args.func + ')', {window:page,location,URLSearchParams,crypto,AbortSignal,AbortController,TextDecoder,document:{querySelector:()=>mediaPresent}});
 			return [{frameId:0, result:await func(...args.args)}];
 		}}
 	};
 	vm.runInNewContext(read('ttv-compat.js'), {
-		browser:api, URL, crypto, clearTimeout:noop, setTimeout(fn, ms) {
-			if (ms === 5000) timeout = fn;
-			if (ms === 15000) expire = fn;
-		}
+		browser:api, URL, crypto, AbortController, AbortSignal, clearTimeout:fn=>timers.delete(fn),
+		setTimeout(fn,ms) {timers.set(fn,ms);return fn;}
 	});
-	assert.equal(receive({type:'unrelated'},twitch), undefined);
-	assert.equal(await receive(get,standalone),null);
-	assert.equal(await receive(get,embedded), null);
-	assert.equal(calls.length, 0);
-	enabled = true;
-	for (const sender of [{...embedded,id:'foreign'}, {...embedded,url:channel}, {...embedded,tab:{...tab,url:channel+'2'}},
-		{...embedded,url:player.replace('example','other')+'&embedded=1'}, {...embedded,url:player.replace('player','report')}]) {
-		assert.equal(await receive(get,sender), null);
+	function open(sender) {
+		const result = Promise.withResolvers();
+		let close = noop, message = noop;
+		connect({sender:{...sender,tab:{...sender.tab}},name:'weave-get-playback',onMessage:{addListener:fn=>message=fn},onDisconnect:{addListener:fn=>close=fn},
+			postMessage:result.resolve,disconnect:()=>result.resolve(null)});
+		return {promise:result.promise, done:()=>message('complete'), close:()=>{close();result.resolve(null);}};
 	}
-	assert.equal(queries,0);
-	assert.equal(receive({type:'weave-prepare-playback'},twitch),undefined);
-	assert.equal(calls.length, 0);
-	assert.equal(await receive(get,embedded), guest);
-	assert.equal(observer, null);
-	assert.equal(options.world, 'MAIN');
-	assert.equal(options.target.frameIds.join(), '0');
-	assert.equal(options.target.tabId, tab.id);
-	assert.equal(calls.length, 2);
+	async function receive(sender) {
+		const session=open(sender);
+		const value=await session.promise;
+		session.done();
+		session.close();
+		await tick();
+		return value;
+	}
+	function clean() {
+		assert.equal(helpers.size,0);
+		assert.equal(stores.size,0);
+		assert.equal(updates.count+responses.count+blocks.count+removed.count,0);
+		assert.equal(timers.size,0);
+		assert.equal(created.length,deleted.length);
+	}
+	const expected = guest.replace('high.m3u8','example.m3u8');
+	assert.equal(await receive(standalone),null);
+	assert.equal(await receive(embedded),null);
+	enabled = true;
+	for (const sender of [twitch, {...embedded,id:'foreign'}, {...embedded,url:channel}, {...embedded,tab:{...tab,url:channel+'2'}},
+		{...embedded,url:player.replace('example','other')+'&embedded=1'}, {...embedded,url:player.replace('player','report')},
+		{...standalone,url:player+'&embedded=1'}]) {
+		assert.equal(await receive(sender),null);
+	}
+	assert.equal((await receive({...standalone,tab:{...standalone.tab,incognito:true}})).status,'W_TTV_PRIVATE');
+	allowed=false;
+	assert.equal((await receive(standalone)).status,'W_TTV_DENIED');
+	assert.equal(created.length,0);
+	assert.equal(calls.length,0);
+	allowed=true;
+	assert.equal(await receive(embedded),expected);
+	assert.equal(options.world,'MAIN');
+	assert.equal(options.target.frameIds.join(),'0');
+	assert.equal(options.target.tabId,tab.id);
+	assert.equal(created.length,0);
+	assert.equal(await receive(standalone),expected);
+	assert.equal(created.length,1);
+	assert.notEqual(options.target.tabId,tab.id);
+	assert.equal(calls.length,4);
 	const query = JSON.parse(calls[0].init.body);
 	assert.match(query.operationName, /PlaybackAccessToken/);
 	assert.equal(query.variables.login, 'example');
@@ -116,73 +272,251 @@ async function testBridge() {
 		assert.equal(init.redirect, 'error');
 		assert.doesNotMatch(JSON.stringify(init), /authorization|cookie|oauth/i);
 	}
-	const device = calls[0].init.headers['X-Device-ID'];
-	// Only the matching tab and channel get a single, short-lived handoff.
-	assert.ok((await receive(get,{...standalone,tab:{...standalone.tab,id:99}})).noDirectory);
-	assert.equal(await receive(get,standalone),guest);
-	assert.ok((await receive(get,standalone)).noDirectory);
-	assert.equal(calls.length,2);
-	for (const invalidate of [() => expire(), () => removed(tab.id), () => changed({ttvLolPro:{newValue:false}},'local')]) {
-		await receive(get,embedded);
-		invalidate();
-		assert.ok((await receive(get,standalone)).noDirectory);
-	}
-	assert.notEqual(calls[2].init.headers['X-Device-ID'],device);
-	await receive(get,embedded);
-	assert.ok((await receive(get,{...standalone,url:player+'2',tab:{...standalone.tab,url:player+'2'}})).noDirectory);
-
-	calls = [];
-	tabs = [{discarded:true}, {hidden:true}, {status:'loading'}, {windowId:4}, {incognito:true},
-		{cookieStoreId:'firefox-container-1'}, {url:channel}, {url:'https://www.twitch.tv/directory_fake'},
-		{url:'https://www.twitch.tv.example.org/directory'}].map(item=>({...catalog,...item}));
-	assert.ok((await receive(get,standalone)).noDirectory);
-	assert.equal(calls.length,0);
-	location = new URL(catalog.url);
-	tabs.push({...catalog,id:57},catalog);
-	assert.equal(await receive(get,{...standalone,tab:{...standalone.tab,openerTabId:56}}),guest);
-	assert.equal(options.target.tabId,56);
-	assert.equal(filterId,56);
-	assert.equal(calls.length,2);
-	assert.equal(JSON.parse(calls[0].init.body).variables.login,'example');
-	assert.equal(calls[0].init.credentials,'omit');
-	assert.equal(calls[1].init.credentials,'omit');
-	location = new URL(channel); // The directory navigated away before injection.
-	assert.equal(await receive(get,standalone),null);
-	assert.equal(calls.length,2);
+	assert.notEqual(calls[0].init.headers['X-Device-ID'],calls[2].init.headers['X-Device-ID']);
 	route = 'direct';
-	assert.equal(await receive(get,embedded),null);
+	assert.equal((await receive(standalone)).status,'W_TTV_DIRECT');
 	route = 'http';
-	for (mismatch of [{frameId:1},{tabId:32},{method:'POST'},{fromCache:true},{statusCode:403},{url:calls[1].target}]) {
-		assert.equal(await receive(get,embedded),null);
+	function expireConfirmation() {
+		const pair = [...timers].find(([,ms])=>ms===500);
+		assert.ok(pair, 'waiting for a matching response only');
+		pair[0]();
+	}
+	for (mismatch of [{frameId:1},{tabId:32},{requestId:'old'},{method:'POST'},{fromCache:true},{statusCode:403},{url:calls[1].target}]) {
+		const pending = receive(embedded);
+		await tick();
+		if ([...timers.values()].includes(500)) expireConfirmation();
+		assert.equal((await pending).status,'W_TTV_DIRECT');
+		clean();
 	}
 	mismatch = {};
+	fail = 'late-response';
+	for (const sender of [standalone, embedded]) {
+		const pending = receive(sender);
+		await tick();
+		assert.equal(timers.size,2);
+		assert.equal(responses.count,1);
+		const notify = notifications.shift();
+		notify({url:calls[1].target}); // stale nonce
+		notify();
+		assert.equal(await pending,expected);
+		clean();
+	}
+	for (const end of ['timeout','direct','disconnect','disable','tab-closed']) {
+		const pending = open(standalone);
+		await tick();
+		const notify = notifications.shift();
+		if (end === 'timeout') expireConfirmation();
+		if (end === 'direct') notify({proxyInfo:{type:'direct'}});
+		if (end === 'disconnect') pending.close();
+		if (end === 'disable') changed({ttvLolPro:{newValue:false}},'local');
+		if (end === 'tab-closed') {
+			const [id] = helpers.keys();
+			helpers.delete(id);
+			removed.fire(id,id);
+		}
+		notify(); // too late, cannot override a negative or cancelled decision
+		assert.equal((await pending.promise)?.status,['timeout','direct'].includes(end)?'W_TTV_DIRECT':end==='tab-closed'?'W_TTV_HELPER':undefined);
+		pending.close();
+		await tick();
+		clean();
+	}
+	fail = '';
 	for (body of ['bad', guest.replace(url, 'https://example.invalid/'), guest.replace(url,'../'),
 		guest.replace(url,'https://abc.playlist.live-video.net@evil.test/v1/playlist/'),
 		guest.replace(url,url+'../'), guest.replace(url,url+'x\u2028https://evil.test/'),
 		guest + '#EXT-X-KEY:METHOD=AES-128\n', guest + 'x'.repeat(131072)]) {
-		assert.equal(await receive(get,embedded),null);
+		assert.equal((await receive(embedded)).status,'W_TTV_GUEST');
 	}
 	body = guest.replaceAll('\n','\r\n');
-	assert.equal(await receive(get,embedded),guest);
+	assert.equal(await receive(embedded),expected);
 	calls = [];
 	user = 21;
-	assert.equal(await receive(get,embedded),null);
+	assert.equal((await receive(standalone)).status,'W_TTV_GUEST');
 	assert.equal(calls.length,1);
-	location = new URL(channel + '/clips');
-	assert.equal(await receive(get,embedded),null);
+	currentPage = channel + '/clips';
+	assert.equal((await receive(embedded)).status,'W_TTV_GUEST');
 	assert.equal(calls.length,1);
-	fail = 'permission';
-	assert.equal(await receive(get,embedded),null);
-	fail = 'timeout';
-	const blocked = receive(get,embedded);
-	await new Promise(resolve => setImmediate(resolve));
-	timeout();
-	assert.equal(await blocked,null);
-	assert.equal(observer,null);
-	enabled = false;
-	const before = queries;
-	assert.equal(await receive(get,standalone),null);
-	assert.equal(queries,before);
+	user=null;
+	for (fail of ['permission','create','update','hide']) {
+		const expectedError = fail === 'hide' ? 'W_TTV_HIDE' : 'W_TTV_HELPER';
+		assert.equal((await receive(standalone))?.status,expectedError);
+		clean();
+	}
+	for (fail of ['timeout','loading']) {
+		const pending = receive(standalone);
+		await tick();
+		assert.equal(timers.size,1);
+		assert.equal([...timers.values()][0],12000);
+		[...timers.keys()][0]();
+		assert.equal((await pending).status,'W_TTV_TIMEOUT');
+		clean();
+	}
+	for (fail of ['timeout','loading','late-create']) {
+		delay = Promise.withResolvers();
+		const pending = open(standalone);
+		await tick();
+		pending.close();
+		delay.resolve();
+		await tick();
+		clean();
+	}
+
+	const stream = i => {
+		const url = player.replace('example','channel'+i);
+		return {...standalone,url,tab:{...standalone.tab,id:500+i,url}};
+	};
+	// Three checks share one container and one listener, including same-channel players.
+	const initial = created.length;
+	fail='late-response';
+	const group=Array.from({length:10},(_,i)=>open(stream(i)));
+	for (let i=0;i<10;i+=3) {
+		await tick();
+		const n=Math.min(3,10-i);
+		assert.equal(notifications.length,n);
+		assert.equal(helpers.size,1);
+		for (let j=0;j<n;j++) notifications.pop()();
+		await tick();
+		assert.equal(notifications.length,0,'preview still holds the slot');
+		for (let j=i;j<i+n;j++) {
+			assert.ok((await group[j].promise).includes('/channel'+j+'.m3u8'));
+			group[j].done();
+		}
+	}
+	await tick();
+	assert.equal(created.length-initial,1);
+	assert.equal(peak,1);
+	assert.equal(helpers.size,1);
+	assert.equal(blocks.count,1);
+	const idle=[...timers].find(([,ms])=>ms===5000)[0];
+	fail='';
+	const warm=open(standalone);
+	assert.equal(await warm.promise,expected);
+	warm.done();
+	await tick();
+	assert.ok(!timers.has(idle),'reuse cancels stale timer');
+	assert.equal(created.length-initial,1);
+	group.forEach(x=>x.close());
+	assert.equal(helpers.size,1);
+	warm.close();
+	await tick();
+	clean();
+
+	// Releasing a consumer cannot make a late page result belong to another stream.
+	fail='hold';
+	const holds=[0,1,2,3,4,5].map(i=>open(stream(i)));
+	await tick();
+	assert.equal(gates.length,3);
+	assert.equal(await receive(stream(0)),null);
+	holds[1].close();
+	activated.fire({windowId:3,tabId:505});
+	await tick();
+	assert.equal(gates.length,3,'cancelled page call still occupies its slot');
+	gates[1].resolve();
+	await tick();
+	assert.equal(gates.length,4);
+	gates[3].resolve();
+	await tick();
+	assert.ok((await holds[5].promise).includes('channel5'));
+	holds[5].done();
+	await tick();
+	assert.equal(gates.length,5);
+	gates[4].resolve();
+	assert.ok((await holds[3].promise).includes('channel3'));
+	holds[3].done();
+	await tick();
+	gates[5].resolve();
+	gates[0].resolve();
+	gates[2].resolve();
+	await tick();
+	for(const i of [0,2,4]) assert.ok((await holds[i].promise).includes('channel'+i));
+	holds.forEach(x=>x.close());
+	gates=[];
+	await tick();
+	clean();
+
+	fail='';
+	const live=open(standalone);
+	await live.promise;
+	live.done();await tick();
+	const [timer]=timers.keys();
+	timers.delete(timer);timer();
+	await tick();
+	assert.equal(helpers.size,0,'idle even while live');
+	live.close();clean();
+	const a=open(standalone),b=open({...standalone,tab:{...standalone.tab,id:45}});
+	assert.deepEqual(await Promise.all([a.promise,b.promise]),[expected,expected]);
+	const sent=calls.slice(-2);
+	assert.notEqual(sent[0].target,sent[1].target);
+	a.close();b.close();await tick();clean();
+
+	const other={...stream(1),tab:{...stream(1).tab,cookieStoreId:'firefox-container-other'}};
+	const count=created.length;
+	assert.ok((await Promise.all([receive(stream(2)),receive(other)])).every(Boolean));
+	assert.equal(created.length-count,2);
+	assert.equal(peak,1);
+	clean();
+
+	// The catalog is opt-in. Exclude active, private, playing and cross-store tabs.
+	const safe={...tab,id:87,url:'https://www.twitch.tv/directory/following/live'};
+	candidate=safe;
+	assert.equal(searches,0);
+	await receive(standalone);
+	assert.equal(searches,0);
+	useDirectory=true;
+	const base=created.length;
+	assert.equal(await receive(standalone),expected);
+	assert.equal(options.target.tabId,87);
+	assert.equal(created.length,base);
+	clean();
+	for (const overrides of [{active:true},{audible:true},{sharingState:{screen:'Window'}},{discarded:true},
+		{hidden:true},{incognito:true},{windowId:4},{cookieStoreId:'firefox-container-2'},
+		{url:channel},{url:'https://www.twitch.tv/directoryevil'},{url:safe.url+'?weave-check=1'}]) {
+		candidate={...safe,...overrides};
+		assert.equal(await receive(standalone),expected);
+		assert.notEqual(options.target.tabId,87);
+		clean();
+	}
+	candidate=safe;
+	mediaPresent=true;
+	assert.equal(await receive(standalone),expected);
+	assert.notEqual(options.target.tabId,87);
+	mediaPresent=false;
+	fail='late-response';
+	const lost=receive(standalone);
+	await tick();
+	assert.equal(options.target.tabId,87);
+	candidate=null;
+	removed.fire(87,87);
+	await tick();
+	assert.equal(notifications.length,2);
+	notifications.shift()();
+	notifications.shift()();
+	assert.equal(await lost,expected);
+	clean();
+	candidate=safe;
+	fail='';
+	route='direct';
+	const directCount=created.length;
+	assert.equal((await receive(standalone)).status,'W_TTV_DIRECT');
+	assert.equal(created.length,directCount);
+	route='https';
+	candidate=null;useDirectory=false;
+	fail='loading';
+	const stopped=Array.from({length:4},(_,i)=>receive(stream(i)));
+	await tick();
+	assert.equal(helpers.size,1);
+	changed({ttvLolPro:{newValue:false}},'local');
+	await Promise.all(stopped);
+	await tick();
+	clean();
+	for(fail of ['reveal','redirect']) {
+		const retained=helpers.size;
+		assert.equal((await receive(standalone)).status,'W_TTV_HELPER');
+		assert.equal(helpers.size,retained+1,'never close a tab the user took over');
+		assert.equal(stores.size,retained+1);
+		assert.equal(blocks.count,0);
+	}
+
 }
 
 // Exercise the complete playlist loop, including selection, cancellation,
@@ -194,9 +528,9 @@ async function play({enabled = true, saved = 'CoolCmd', first = media, normal = 
 	const settings = {ttvLolPro:enabled,сНазваниеВарианта:saved,чБитрейтВарианта:1e9,чРазмерБуфера:2};
 	const loaded = [], queue = [], status = {}, events = [], writes = [], requests = [];
 	const companion = Promise.withResolvers(), preview = Promise.withResolvers();
-	let probes = 0, refresh;
+	let probes = 0, closed = 0, refresh, failed = false;
 	const ctx = vm.createContext({
-		URL, performance, AbortController, AbortSignal,
+		URL, performance, AbortController, AbortSignal, МАКС_ЗНАЧЕНИЕ_НАСТРОЙКИ:1e9,
 		СОСТОЯНИЕ_ОСТАНОВКА:0, СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ:1, СОСТОЯНИЕ_СМЕНА_ВАРИАНТА:9,
 		СОСТОЯНИЕ_ЗАВЕРШЕНИЕ_ТРАНСЛЯЦИИ:3, ОБРАБОТКА_ЗАГРУЖЕН:2, ОБРАБОТКА_ЖДЕТ_ЗАГРУЗКИ:0,
 		ЗАГРУЖАТЬ_СПИСОК_ВАРИАНТОВ_НЕ_ДОЛЬШЕ:1, ЗАГРУЖАТЬ_СПИСОК_СЕГМЕНТОВ_НЕ_ДОЛЬШЕ:1,
@@ -211,11 +545,16 @@ async function play({enabled = true, saved = 'CoolCmd', first = media, normal = 
 		м_Настройки:{Получить:key=>settings[key],Изменить:(k,v)=>{writes.push(k);settings[k]=v;}},
 		м_Twitch:{ПолучитьАбсолютныйАдресСпискаВариантов:()=> 'https://usher.ttvnw.net/',
 			сортироватьСписокВариантов:x=>x, этоРекламныйСегмент:()=>false},
-		browser:{runtime:{sendMessage(){probes++;return companion.promise;}}},
+		browser:{runtime:{connect({name}){
+			assert.equal(name,'weave-get-playback');
+			probes++;
+			return {postMessage:msg=>assert.equal(msg,"complete"),onMessage:{addListener:fn=>companion.promise.then(fn)},onDisconnect:{addListener:noop},disconnect:()=>closed++};
+		}}},
 		fetch:(uri,options)=>{requests.push([uri,options]);return preview.promise;},
 		м_Загрузчик:{ЗагрузитьСледующийСегмент:noop,async Загрузить(_,method,location) {
 			if (location==='https://usher.ttvnw.net/') return normal;
 			loaded.push(location.split('/').pop());
+			if (failed && location.includes('high.m3u8')) throw 'ОТКАЗАНО_В_ДОСТУПЕ';
 			return first;
 		}}
 	});
@@ -229,7 +568,7 @@ async function play({enabled = true, saved = 'CoolCmd', first = media, normal = 
 	ctx.player.onPlaying();
 	assert.equal(probes,Number(enabled));
 	return {loaded, queue, events, writes, status, settings, requests, player:ctx.player,
-		refresh:async()=>{refresh();await tick();},
+		refresh:async(fail=false)=>{failed=fail;refresh();await tick();},closed:()=>closed,
 		reply:async(body=guest)=>{companion.resolve(body);await tick();},
 		ready:async(body=media)=>{preview.resolve(new Response(body,{status:body===null?403:200}));await tick();}};
 }
@@ -256,6 +595,25 @@ async function testPlayer() {
 	await res.reply(guest.replace('5000000', '1900000,RESOLUTION=1920x1080'));
 	await res.ready();
 	assert.deepEqual(res.events.at(-1),[3,'chunked']);
+	const partial = await play();
+	await partial.reply(intro + high);
+	await partial.ready();
+	assert.deepEqual(partial.events.at(-1),[3,'chunked']);
+	await partial.refresh(true);
+	assert.equal(partial.loaded.at(-1),'low.m3u8','fall back if updated playlist expires');
+	assert.deepEqual(partial.events.at(-1),[2,'720p']);
+	const collision = await play({normal:direct.replaceAll('720p"','chunked"').replace('NAME="chunked"','NAME="720p"')});
+	await collision.reply(intro+high);
+	await collision.ready();
+	assert.deepEqual(collision.events.at(-1),[3,'weave-1080p']);
+	const manual = await play({saved:'chunked', normal:direct.replaceAll('720p"','chunked"').replace('NAME="chunked"','NAME="720p"')});
+	await manual.reply(intro+high);
+	await manual.ready();
+	assert.deepEqual(manual.events.at(-1),[3,'chunked']);
+	manual.player.ИзменитьВариантТрансляции(-1);
+	await tick();
+	assert.equal(manual.settings.сНазваниеВарианта,'CoolCmd');
+	assert.equal(manual.loaded.at(-1),'high.m3u8');
 	const numbered = media.replace('#EXTINF:', '#EXT-X-TWITCH-LIVE-SEQUENCE:500\n#EXTINF:');
 	const aligned = await play({first:numbered});
 	await aligned.reply();
@@ -273,9 +631,10 @@ async function testPlayer() {
 	stopped.player.Остановить();
 	await stopped.reply();
 	assert.equal(stopped.requests.length,0);
+	assert.equal(stopped.closed(),1);
 	const alone = await play();
-	await alone.reply({noDirectory:true});
-	assert.equal(alone.status.textContent,'W_TTV_DIRECTORY');
+	await alone.reply({status:'W_TTV_DIRECT'});
+	assert.equal(alone.status.textContent,'W_TTV_DIRECT');
 	assert.equal(alone.requests.length,0);
 	for (const when of ['saved','before-list','before-media']) {
 		const p = await play({saved:when==='saved'?'480p':'CoolCmd'});
@@ -288,16 +647,16 @@ async function testPlayer() {
 		assert.equal(p.loaded.at(-1),'small.m3u8');
 		assert.equal(p.queue.filter(x=>x===9).length,Number(when!=='saved'));
 	}
-	for (const master of [null,'bad',guest.replace('"42"','"43"'),intro+high,direct,guest.replace('5000000','1000000')]) {
+	for (const master of [null,'bad',guest.replace('"42"','"43"'),direct,guest.replaceAll('1080p','720p')]) {
 		const p=await play();
 		await p.reply(master);
 		assert.equal(p.requests.length,0);
-		assert.equal(p.status.textContent,'W_TTV_NORMAL');
+		assert.equal(p.status.textContent,master ? 'W_TTV_SAME' : 'W_TTV_NORMAL');
 	}
 	for (const first of [null,'invalid',media+'#EXT-X-ENDLIST\n','#EXTM3U\n#EXT-X-TARGETDURATION:2\n']) {
 		const p=await play();
 		await p.reply(); await p.ready(first);
-		assert.equal(p.status.textContent,'W_TTV_NORMAL');
+		assert.equal(p.status.textContent,'W_TTV_MEDIA');
 		assert.ok(!p.queue.includes(9));
 		await p.refresh();
 		assert.equal(p.loaded.at(-1),'low.m3u8');
@@ -310,9 +669,11 @@ async function testPlayer() {
 	}
 }
 
+const watchdog = setTimeout(()=>{throw Error('Unresolved compatibility test');},15000);
 (async () => {
 	testLaunch();
+	testSelector();
 	await testBridge();
 	await testPlayer();
-	console.log('PASS: immediate playback, directory isolation, guest requests, handoff, auto upgrade, manual choice and fallback');
-})().catch(error=>{console.error(error);process.exitCode=1;});
+	console.log('PASS: immediate playback, 10 streams, one shared helper, three checks, optional directory, guest requests, cancellation, auto upgrade, manual choice and fallback');
+})().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>clearTimeout(watchdog));

@@ -16,7 +16,7 @@
   },
   "name": "Weave Player for Twitch",
   "short_name": "Weave",
-  "version": "2026.12.14.3",
+  "version": "2026.12.15.3",
   "description": "__MSG_M0001__",
   "icons": {
     "16": "manifest-small.svg",
@@ -25,10 +25,11 @@
   },
   "author": "alyacrush",
   "default_locale": "en",
-  "optional_permissions": ["scripting"],
+  "optional_permissions": ["scripting", "tabHide"],
   "permissions": [
     "storage",
     "cookies",
+    "contextualIdentities",
     "webRequest",
     "webRequestBlocking",
     "clipboardWrite",
@@ -62,6 +63,7 @@
       "exclude_matches": [
         "https://www.twitch.tv/popout/"
       ],
+      "exclude_globs": ["https://www.twitch.tv/*?weave=0&weave-check=1*"],
       "js": [
         "common.js",
         "content.js"
@@ -73,6 +75,7 @@
       "matches": [
         "https://www.twitch.tv/*"
       ],
+      "exclude_globs": ["https://www.twitch.tv/*?weave=0&weave-check=1*"],
       "js": [
         "autoclaim.js"
       ],

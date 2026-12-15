@@ -46,7 +46,7 @@ browser.runtime.onConnect.addListener(port=>{
  });
 });
 async function measure(){
- await browser.storage.local.set({ttvLolPro:true});
+ await browser.storage.local.set({ttvLolPro:true,ttvUseDirectory:useDirectory});
  if(withDirectory) {
   const d=await browser.tabs.create({active:false,url:originURL+'/directory'});
   for(let i=0;i<100;i++){
@@ -72,7 +72,7 @@ async function measure(){
  const last=Math.max(...results.map(x=>x.done))-t0;
  const first=Math.min(...results.map(x=>x.done))-t0;
  await observe('done',{first,last,results,created,peakHelpers});
- await delay(Math.max(1800,4200-(Date.now()-t0)));
+ await delay(Math.max(5500,8200-(Date.now()-t0)));
  await observe('steady');
  await delay(2000);
  for(const port of clients)port.postMessage('after');

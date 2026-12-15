@@ -534,6 +534,7 @@ const м_Настройки = (() => {
 		лПоказатьСтатистику: Настройка.Создать(false),
 		autoClaimChannelPoints: Настройка.Создать(false),
 		ttvLolPro: Настройка.Создать(false),
+		ttvUseDirectory: Настройка.Создать(false),
 		showFrequentChannels: Настройка.Создать(true),
 		menuLinkRecommended: Настройка.СоздатьПеречисление(1, [0, 1, 2]),
 		menuLinkAllChannels: Настройка.СоздатьПеречисление(1, [0, 1, 2]),

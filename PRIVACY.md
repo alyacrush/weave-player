@@ -15,15 +15,32 @@ messages in the chat panel. See the [Twitch privacy notice][twitch].
 
 ## Optional TTV LOL PRO compatibility
 
-This setting is off by default. Weave requests the optional scripting permission
-when you enable it and releases it when you turn it off. After playback
-starts, Weave can request a guest playback token and a second list of stream
-qualities through the Twitch page. The embedded player uses the current channel.
-The standalone player uses one open Twitch directory tab in the same Firefox
-window and cookie store. It prefers the tab that opened the player. The
-directory page can see which channel you are watching. Weave does not open a
-tab for this check. If no eligible page or recent list is available, the
-player keeps its regular quality options.
+This setting is off by default. When you enable it, Weave asks Firefox for
+permission to run the guest check and hide tabs. When you turn it off, Weave
+cancels pending checks and releases those two permissions. This build also
+requests Firefox container support at installation. Firefox can enable the
+container feature for your profile even if the guest check is off.
+
+After playback starts, Weave can request a guest playback token and a second
+list of stream qualities. The embedded player uses the current channel page.
+In regular windows, standalone players can share one hidden, muted Twitch
+directory tab in a temporary Firefox cookie store. Weave keeps each stream's
+guest requests separate. It does not share the temporary tab across user
+cookie stores. A hidden tab makes a real visit to Twitch and can appear in
+Firefox history. Weave blocks video downloads on the covered Twitch media
+domains in its own tab. Standalone checks are off in private windows.
+
+**Use an open Twitch directory tab** is a separate choice, off by default.
+If you enable it, Weave first looks for a loaded background Twitch directory
+in the same window and cookie store without an active player. Scripts there
+can see the channel name and guest requests. Weave does not navigate, hide,
+mute, filter or close that tab. If no suitable directory is available,
+Weave uses its temporary tab.
+
+Weave closes its temporary tab after five idle seconds or when the last
+related stream stops. It removes the empty container. It leaves the tab
+alone if you reveal it. A browser crash or forced extension shutdown may
+interrupt cleanup.
 
 If the page's network handler changes during the token request, Weave
 requests a fresh token once. These requests include the channel name and
@@ -37,10 +54,9 @@ policy and settings apply. Weave does not select a proxy or change routing
 for video segments, chat or the rest of Firefox.
 
 Weave checks whether Firefox reported a proxy for the extra quality list.
-This does not identify which extension routed the request. After a successful check
-in the embedded player, Weave keeps the list in memory for up to 15 seconds.
-The standalone player can reuse it once for the same channel in the same tab.
-Weave does not save that list or the guest token to extension storage.
+This does not identify which extension routed the request. Weave does not
+share the list across players or save it or the guest token to extension
+storage.
 
 ## Settings and reports
 
