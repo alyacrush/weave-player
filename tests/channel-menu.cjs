@@ -4,6 +4,51 @@ const {firefox}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const source=fs.readFileSync('addon/player.js','utf8');
 const menuCode=source.slice(source.indexOf('const м_Меню ='),source.indexOf('const м_ПолноэкранныйРежим ='));
 const markup=fs.readFileSync('addon/player.html','utf8').replace(/<script[^>]*>.*?<\/script>/g,'').replace(/<link[^>]+>/g,'');
+async function checkCompanionLayout(page) {
+ const info = page.locator('#weave-ttv-info');
+ const summary = info.locator('summary');
+ assert.equal(await info.locator('a').isVisible(),false);
+ await page.locator('#weave-ttv').check();
+ assert.ok(await page.locator('#weave-ttv-status').isVisible());
+ await summary.press('Space');
+ assert.ok(await info.locator('a').isVisible());
+ const directory = info.locator('#weave-directory');
+ assert.ok(await directory.isVisible());
+ assert.equal(await directory.isChecked(),false);
+ await directory.check();
+ assert.equal(await directory.isChecked(),true);
+ for (const [width,height,scale] of [[1280,900,100],[501,541,125],[320,240,150]]) {
+  await page.setViewportSize({width,height});
+  const layout = await info.evaluate((node,percent) => {
+   document.documentElement.style.fontSize = percent + '%';
+   const panel = node.closest('.настройки');
+   const group = node.parentElement;
+   const status = document.getElementById('weave-ttv-status');
+   node.hidden = true;
+   const baseline = panel.offsetWidth;
+   node.hidden = false;
+   node.open = false;
+   const closed = panel.offsetWidth;
+   node.open = true;
+   const opened = panel.offsetWidth;
+   const overflow = Math.max(node.scrollWidth-node.clientWidth, group.scrollWidth-group.clientWidth);
+   const statusFits = status.getBoundingClientRect().right <= panel.getBoundingClientRect().right + 1;
+   node.style.contain = 'none';
+   const unbounded = panel.offsetWidth;
+   node.style.removeProperty('contain');
+   return {baseline,closed,opened,overflow,statusFits,unbounded};
+  },scale);
+  console.log('Settings widths',width,scale,JSON.stringify(layout));
+  assert.ok(Math.abs(layout.closed-layout.baseline)<=1 && Math.abs(layout.opened-layout.baseline)<=1);
+  assert.ok(layout.overflow<=1 && layout.statusFits);
+ }
+ await page.setViewportSize({width:1280,height:900});
+ await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'));
+ await summary.click();
+ assert.equal(await info.locator('a').isVisible(),false);
+ await page.locator('#weave-ttv').uncheck();
+ assert.equal(await page.locator('#weave-ttv-status').isVisible(),false);
+}
 async function checkSettingsEditor(page) {
  const launch = page.locator('#weave-settings-customize');
  const panel = page.locator('#weave-settings-editor');
@@ -17,6 +62,7 @@ async function checkSettingsEditor(page) {
   for (const fn of Test.events['окно-открыто-настройки']) fn();
  });
  await page.locator('label[for=группадопфункции]').click();
+ await checkCompanionLayout(page);
  await launch.press('Enter');
  assert.equal(await panel.isVisible(), true);
  assert.equal(await panel.getByRole('radiogroup').count(), 9);
@@ -193,6 +239,15 @@ async function checkSettingsEditor(page) {
   assert.equal(await page.locator('.weave-channel-star').first().getAttribute('aria-pressed'),'true');
   assert.equal(await page.locator('#weave-channel-clips').getAttribute('href'),'https://www.twitch.tv/alice/clips?weave=0');
   assert.equal(await page.locator('#weave-channel-clips').getAttribute('target'),'_blank');
+  const favourite = page.locator('.weave-channel-link').first();
+  assert.equal(await favourite.getAttribute('href'),'https://weave.test/player.html?channel=channel1');
+  await page.evaluate(()=>{
+   Test.settings.ttvLolPro = true;
+   Test.settings.чРежимПлеера = 2;
+   Test.events['окно-открыто-главноеменю'].forEach(fn=>fn());
+  });
+  assert.equal(await favourite.getAttribute('href'),'https://weave.test/player.html?channel=channel1');
+  assert.equal(await favourite.getAttribute('target'),'_top');
   await page.evaluate(()=>{const toggle=document.getElementById('weave-show-channels');toggle.checked=false;toggle.dispatchEvent(new Event('change'))});
   assert.equal(await page.locator('#weave-channel-rail').isVisible(),false);
   assert.equal(await page.evaluate(()=>Test.records.length),30);

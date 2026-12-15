@@ -63,7 +63,28 @@ html.weave-embedded-player body {
 .weave-channel-link:focus-visible,.weave-channel-star:focus-visible {outline:2px solid rgb(var(--сЦветВыделения));outline-offset:2px}
 .weave-channel-star {position:absolute;right:0;bottom:1px;width:21.12px;height:21.12px;cursor:pointer;padding:0;border:0;border-radius:50%;font-size:16.72px;line-height:21.12px;background:rgba(var(--сЦветФона),var(--чНепрозрачностьОкна));color:inherit}
 .weave-channel-star[aria-pressed=true] {color:rgb(var(--сЦветВыделения))}
-#weave-show-channels {appearance:auto;width:1.125rem;height:1.125rem;vertical-align:middle}
+#weave-show-channels, #weave-ttv, #weave-directory {appearance:auto;width:1.125rem;height:1.125rem;vertical-align:middle}
+.weave-ttv-details {
+	/* Keep the help text out of the accordion's intrinsic width, even when closed. */
+	contain: inline-size;
+	white-space: normal;
+	font-size: .875em;
+	line-height: 1.35;
+	color: inherit;
+	overflow-wrap: anywhere;
+	margin-top: .25rem;
+}
+.weave-ttv-details summary {cursor: pointer; color: rgb(var(--сЦветЗаголовка))}
+.weave-ttv-details summary:focus-visible {outline: 1px solid currentColor; outline-offset: -1px}
+.weave-ttv-details summary:hover {color: rgb(var(--сЦветВыделения))}
+.weave-directory {display:flex;align-items:center;gap:.45rem;margin-top:.45rem;cursor:pointer}
+#weave-directory {flex:none;margin:0}
+#weave-directory-help {display:block;margin:.2rem 0 .45rem}
+.настройка:has(#weave-ttv:not(:checked)) + .weave-ttv-details :is(.weave-directory, #weave-directory-help) {display:none}
+#weave-ttv-help {display: block; margin: .35rem 0 .25rem}
+.weave-ttv-details a {color: inherit; text-decoration: underline}
+#weave-ttv-status {margin-inline-start: .75rem; color: rgb(var(--сЦветВыделения))}
+.настройка:has(#weave-ttv:not(:checked)) + .weave-ttv-details #weave-ttv-status:not(.permission-error) {display: none}
 @keyframes weave-loading {to {transform:rotate(360deg)}}
 .анимацияинтерфейса .svg-busy {animation:weave-loading 1s linear infinite}
 .weave-replay-pause {display:none}

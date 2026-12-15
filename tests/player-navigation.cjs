@@ -87,6 +87,7 @@ async function main() {
 		await standalone.waitForURL('https://www.twitch.tv/directory/following');
 		console.log('PASS: embedded player menu links, keyboard replay link, and standalone navigation');
 		await checkLocalization(browser);
+		await checkGuestFetch(browser);
 	} finally {
 		await browser.close();
 	}
@@ -149,7 +150,96 @@ async function checkPlayerLanguage(document, lang, catalog) {
 	await document.evaluate(() => м_i18n.TranslateDocument(window.document));
 	assert.equal(await document.locator('html').getAttribute('lang'), lang);
 	assert.equal(await document.locator('[data-i18n="F0682^A0682"]').textContent(), catalog.F0682.message);
+	assert.equal(await document.locator('label[for=weave-ttv]').textContent(), catalog.W_TTV_SETTING.message);
+	assert.equal(await document.locator('[data-i18n=W_TTV_DIRECTORY]').textContent(), catalog.W_TTV_DIRECTORY.message);
+	assert.equal(await document.locator('.weave-ttv-details a').getAttribute('href'), 'https://addons.mozilla.org/firefox/addon/ttv-lol-pro/');
 	assert.equal(await document.locator('[data-i18n="^StatTip01"]').getAttribute('title'), catalog.StatTip01.message);
+}
+
+async function checkGuestFetch(browser) {
+	const source = fs.readFileSync('addon/ttv-compat.js','utf8');
+	const guest = source.slice(source.indexOf('async function guestPlaylist'), source.indexOf('// Treat MAIN'));
+	const context = await browser.newContext();
+	const calls = [];
+	const channel = 'https://www.twitch.tv/test';
+	try {
+		await context.addCookies([{name:'test-only',value:'dummy',domain:'.twitch.tv',path:'/'}]);
+		await context.route('**/*', async route => {
+			const req = route.request(), url = new URL(req.url());
+			if (req.url() === channel) return route.fulfill({contentType:'text/html',body:'<title>Test</title>'});
+			const headers = {
+				'access-control-allow-origin':'https://www.twitch.tv',
+				'access-control-allow-headers':'client-id,x-device-id,content-type,cache-control,pragma',
+				'access-control-allow-methods':'GET,POST,OPTIONS'
+			};
+			if (req.method() === 'OPTIONS') return route.fulfill({status:204,headers});
+			if (url.hostname === 'gql.twitch.tv') {
+				calls.push(await req.allHeaders());
+				return route.fulfill({headers,json:{data:{streamPlaybackAccessToken:{
+					value:JSON.stringify({channel:'test',user_id:null}),signature:'test'
+				}}}});
+			}
+			if (url.hostname === 'usher.ttvnw.net') {
+				calls.push(await req.allHeaders());
+				return route.fulfill({headers,body:'#EXTM3U\n'});
+			}
+			return route.abort();
+		});
+		const page = await context.newPage();
+		await page.goto(channel);
+		await page.addScriptTag({content:guest});
+		const result = await page.evaluate(async () => {
+			const fetch = window.fetch.bind(window);
+			const seen = [];
+			window.fetch = (url, init) => {
+				seen.push(new URL(url).pathname);
+				return fetch(url, init);
+			};
+			const channelPage = location.href;
+			const body = await guestPlaylist('test','synthetic',1024,channelPage);
+			history.replaceState(null,'','/directory/following/live');
+			const directoryPage = location.href;
+			const fromDirectory = await guestPlaylist('test','synthetic',1024,directoryPage);
+			history.replaceState(null,'','/other');
+			const stale = await guestPlaylist('test','synthetic',1024,channelPage);
+			const staleDirectory = await guestPlaylist('test','synthetic',1024,directoryPage);
+			return {body,fromDirectory,stale,staleDirectory,seen};
+		});
+		const pair = ['/gql','/api/channel/hls/test.m3u8'];
+		assert.deepEqual(result,{body:'#EXTM3U\n',fromDirectory:'#EXTM3U\n',stale:null,staleDirectory:null,seen:[...pair,...pair]});
+		assert.equal(calls.length,4);
+		// A browser add-on can install its page hook while the original guest
+		// token is in flight. Only the replacement token may reach the master.
+		const cold = await page.evaluate(async () => {
+			history.replaceState(null,'','/test');
+			const seen = [];
+			const token = signature => Response.json({data:{streamPlaybackAccessToken:{
+				value: JSON.stringify({channel:'test'}), signature
+			}}});
+			window.fetch = async () => {
+				seen.push('early');
+				window.fetch = async url => {
+					const request = new URL(url);
+					if (request.pathname === '/gql') {
+						seen.push('hook');
+						return token('ready');
+					}
+					seen.push(request.searchParams.get('sig'));
+					return new Response('#EXTM3U\n');
+				};
+				return token('stale');
+			};
+			await guestPlaylist('test','synthetic',1024,location.href);
+			return seen;
+		});
+		assert.deepEqual(cold,['early','hook','ready']);
+		for (const item of calls) {
+			assert.ok(!item.cookie && !item.authorization && !item.referer);
+		}
+		console.log('PASS: Twitch channel and directory fetch hooks, guest credentials and navigation guards with offline responses');
+	} finally {
+		await context.close();
+	}
 }
 
 function showLinkPanel(link) {

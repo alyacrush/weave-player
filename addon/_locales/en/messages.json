@@ -1283,5 +1283,65 @@
   },
   "W_CHANNEL_UNKNOWN": {
     "message": "Status unknown"
+  },
+  "W_TTV_SETTING": {
+    "message": "TTV LOL PRO compatibility"
+  },
+  "W_TTV_ABOUT": {
+    "message": "How quality checks work"
+  },
+  "W_TTV_DIRECTORY": {
+    "message": "Use an open Twitch directory tab"
+  },
+  "W_TTV_DIRECTORY_HELP": {
+    "message": "Weave first tries a background directory tab without a player in this window. Scripts in that tab can see the channel name and guest requests."
+  },
+  "W_TTV_HELP": {
+    "message": "Weave checks once after playback starts. The embedded player uses the channel page. Standalone players can share one temporary hidden tab in a new Firefox container. The visit may appear in history. A proxy may see your IP and Twitch server addresses. Select Best for automatic upgrades."
+  },
+  "W_TTV_INSTALL": {
+    "message": "View TTV LOL PRO on Firefox Add-ons"
+  },
+  "W_TTV_DENIED": {
+    "message": "Enable again and allow access"
+  },
+  "W_TTV_NEXT": {
+    "message": "Applies on next launch"
+  },
+  "W_TTV_PROXY": {
+    "message": "Higher quality available"
+  },
+  "W_BEST": {
+    "message": "Best"
+  },
+  "W_TTV_CHECKING": {
+    "message": "Checking quality…"
+  },
+  "W_TTV_PRIVATE": {
+    "message": "Check unavailable in a private window"
+  },
+  "W_TTV_GUEST": {
+    "message": "Guest list unavailable"
+  },
+  "W_TTV_HELPER": {
+    "message": "Temporary tab failed"
+  },
+  "W_TTV_DIRECT": {
+    "message": "Proxy not confirmed"
+  },
+  "W_TTV_HIDE": {
+    "message": "Could not hide the tab"
+  },
+  "W_TTV_TIMEOUT": {
+    "message": "Check timed out"
+  },
+  "W_TTV_SAME": {
+    "message": "No compatible higher quality"
+  },
+  "W_TTV_MEDIA": {
+    "message": "Higher quality unavailable"
+  },
+  "W_TTV_NORMAL": {
+    "message": "Regular Weave list"
   }
 }

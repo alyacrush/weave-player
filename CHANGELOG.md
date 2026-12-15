@@ -1,5 +1,39 @@
 # Changelog
 
+## 2026.12.15.3
+
+Changes since 2026.12.11.5
+
+- The Twitch menu editor now fits small windows. Open **Customize menu** from **Twitch sections** or **Extra features**. Your saved shortcuts stay in place.
+- Optional **TTV LOL PRO compatibility** checks for higher quality after playback starts. **Best** switches automatically when a higher quality is available. A manual selection stays in effect.
+- Standalone players share one temporary Firefox tab for up to three simultaneous checks. Weave closes it after five idle seconds or when the last related stream stops.
+- You can allow Weave to use an open Twitch directory in the same window and Firefox container. Both options are off by default. See the [privacy notes](PRIVACY.md) for permissions and guest requests.
+
+## 2026.12.15.2 (test build)
+
+- Match the quality list to its Firefox network event even if the list arrives first. Allow up to 500 ms for a missing event while the video keeps playing. Keep the original quality if Firefox cannot confirm the proxy.
+- Cancel the check when the temporary tab closes. Release the slot for the next stream.
+
+## 2026.12.15.1 (test build)
+
+- Check each standalone stream in a temporary Firefox container. Allow two checks at a time. No open Twitch tab is required.
+- Show **Best** in the quality selector. Keep a manual choice when a higher quality becomes available.
+
+## 2026.12.14.3-async (test build)
+
+- Start playback before checking for additional qualities. Keep manual quality choices and verify the higher playlist before switching. Favorites open directly in the standalone player.
+- In standalone mode, use an existing Twitch directory tab in the same Firefox window and container. A quick switch from embedded mode can reuse its result once for 15 seconds. Without either, playback continues normally. No extra tabs open.
+
+## 2026.12.14.3 (test build)
+
+- Wait for the Twitch player surface before preparing a standalone launch with TTV LOL PRO. Check the current channel after in-page navigation and refresh the guest token once if the page fetch handler changes during that request.
+- Open favorites via Twitch when standalone compatibility is enabled. Keep the compatibility help and installation link in a disclosure that cannot widen settings.
+
+## 2026.12.14.2 (test build)
+
+- Add optional TTV LOL PRO compatibility under Extra features. Open a channel on Twitch to try it in either player mode. Weave keeps its regular quality list if Firefox does not confirm proxy use, the stream differs, quality options are lost or the first media playlist fails.
+- This setting is off by default. It requires the Firefox scripting permission. No proxy is bundled. The feature does not guarantee a particular resolution or remove ads from video segments.
+
 ## 2026.12.14.1
 
 - Fix clipped menu settings. Open the same editor from Twitch sections or Extra features. Choose a location for each link in one click. On small screens the list scrolls while the Back button stays visible.

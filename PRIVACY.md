@@ -1,6 +1,6 @@
 # Weave privacy notes
 
-These notes describe the Firefox build 2026.12.11.5.
+These notes describe Weave Player for Twitch 2026.12.15.3 for desktop Firefox.
 
 ## Watching a stream
 
@@ -12,6 +12,51 @@ The standalone player reads the Twitch session and device cookies for the
 current Firefox profile or container. If you sign in to Twitch, some Twitch API
 requests use your Twitch authentication token. Twitch also handles sign-in and
 messages in the chat panel. See the [Twitch privacy notice][twitch].
+
+## Optional TTV LOL PRO compatibility
+
+This setting is off by default. When you enable it, Weave asks Firefox for
+permission to run the guest check and hide tabs. When you turn it off, Weave
+cancels pending checks and releases those two permissions. This build also
+requests Firefox container support at installation. Firefox can enable the
+container feature for your profile even if the guest check is off.
+
+After playback starts, Weave can request a guest playback token and a second
+list of stream qualities. The embedded player uses the current channel page.
+In regular windows, standalone players can share one hidden, muted Twitch
+directory tab in a temporary Firefox cookie store. Weave keeps each stream's
+guest requests separate. It does not share the temporary tab across user
+cookie stores. A hidden tab makes a real visit to Twitch and can appear in
+Firefox history. Weave blocks video downloads on the covered Twitch media
+domains in its own tab. Standalone checks are off in private windows.
+
+**Use an open Twitch directory tab** is a separate choice, off by default.
+If you enable it, Weave first looks for a loaded background Twitch directory
+in the same window and cookie store without an active player. Scripts there
+can see the channel name and guest requests. Weave does not navigate, hide,
+mute, filter or close that tab. If no suitable directory is available,
+Weave uses its temporary tab.
+
+Weave closes its temporary tab after five idle seconds or when the last
+related stream stops. It removes the empty container. It leaves the tab
+alone if you reveal it. A browser crash or forced extension shutdown may
+interrupt cleanup.
+
+If the page's network handler changes during the token request, Weave
+requests a fresh token once. These requests include the channel name and
+temporary random IDs. Weave omits cookies and does not pass your account
+credentials to this code. The regular Weave requests described above still run.
+
+The page and other scripts on it can see or change these extra requests.
+TTV LOL PRO or another configured proxy can route them. The proxy can see
+your IP address, destination servers and connection times. Its own privacy
+policy and settings apply. Weave does not select a proxy or change routing
+for video segments, chat or the rest of Firefox.
+
+Weave checks whether Firefox reported a proxy for the extra quality list.
+This does not identify which extension routed the request. Weave does not
+share the list across players or save it or the guest token to extension
+storage.
 
 ## Settings and reports
 

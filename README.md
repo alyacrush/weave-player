@@ -7,7 +7,7 @@ adjust buffering and replay the part of a stream already in the buffer.
 
 [Install from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/weave-player-for-twitch/)
 
-Available in English and Russian. Requires desktop Firefox 140 or later.
+Available in English and Russian.
 The store link installs Mozilla’s latest approved release. Newer changes in
 `main` can be available in the source before they reach the store.
 
@@ -36,6 +36,28 @@ opens, only for visible channels, with a three-minute cache and no background po
 On the standalone page, Weave remembers the dark theme selected in the Twitch
 chat settings when you close chat or open another channel.
 
+## Stream quality
+
+**Best** selects the highest available quality by default. Choose a specific
+quality to keep it even if a higher option appears.
+
+Weave works on its own. If you also use [TTV LOL PRO](https://addons.mozilla.org/firefox/addon/ttv-lol-pro/),
+you can enable **TTV LOL PRO compatibility** in **Settings → Extra features**.
+This option is off by default. Allow the requested permissions and open a
+stream. Weave starts playback, then checks once for higher quality. Open
+**How quality checks work** to see the result.
+
+The embedded player uses the current channel page. Standalone players can
+share one muted, hidden Twitch tab in a temporary Firefox container. Weave
+checks up to three streams at once. It closes the tab after five idle seconds
+or when you stop the last related stream. Firefox may alert you the first
+time Weave hides a tab.
+
+To try an existing tab first, select **Use an open Twitch directory tab**
+under **How quality checks work**. This option is off by default. Scripts
+in that tab can see the channel name and guest requests. You can leave chat
+and all other Twitch tabs closed. Quality depends on the stream and proxy.
+
 ## Privacy
 
 Weave keeps settings, channel history and diagnostic reports on your device.
@@ -62,7 +84,7 @@ python scripts/build.py
 
 The build writes an unsigned `.xpi` and its SHA-256 checksum to `dist/`.
 See the [channel status measurements](docs/performance/channel-status-2026.12.11.5.md)
-for a controlled comparison with the preceding version.
+for a comparison of versions 2026.12.11.4 and 2026.12.11.5.
 
 ## Repository layout
 
