@@ -4027,7 +4027,7 @@ const м_Список = (() => {
 		}
 		cancelCheck() {
 			this.waitingForAd = false;
-			this.sessionPort?.disconnect();
+			try { this.sessionPort?.disconnect(); } catch (_) { /* Firefox already disconnected. */ }
 			this.sessionPort = null;
 			if (this.check) {
 				this.check.abort();
@@ -5733,6 +5733,7 @@ function ЗавершитьРаботу(лБыстро) {
 		г_лРаботаЗавершена = true;
 		м_Журнал.Окак('[Запускалка] Завершаю работу');
 		window.stop();
+		м_Список.cancelCheck();
 		if (!лБыстро) {
 			м_Преобразователь.Остановить();
 			м_Проигрыватель.Остановить();

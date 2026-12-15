@@ -120,6 +120,9 @@
 	const sessions = new Map();
 	const waiting = [];
 	const directorySearches = new Map();
+	// At most three page calls can still be settling. A stuck call must
+	// not attract further work to that user's document.
+	const cancelling = new Set();
 	let active = 0, prioritize = true, blockedUntil = 0;
 	let helper = null;
 	let changed = Promise.withResolvers();
@@ -247,6 +250,9 @@
 			} finally {
 				h.unblock?.();
 				h.detach?.();
+				for (const job of h.clients) {
+					if (job.complete) stop(job);
+				}
 				h.clients.clear();
 				if (helper === h) helper = null;
 				wake();
@@ -259,9 +265,14 @@
 	function idle(h) {
 		if (!h || h.closing) return;
 		if (!h.clients.size) return retire(h, 'stopped');
+		// A previous viewer can still be watching after the only remaining
+		// injection timed out. Destroy our document to settle that injection.
+		if (h.busy.size && [...h.busy].every(job => job.controller.signal.aborted)) {
+			return retire(h, 'cancelled');
+		}
 		if (h.busy.size || h.timer) return;
-		h.timer = setTimeout(() => {
-			if (helper === h && !h.busy.size) retire(h, 'idle');
+		const timer = h.timer = setTimeout(() => {
+			if (helper === h && h.timer === timer && !h.busy.size) retire(h, 'idle');
 		}, idleMs);
 	}
 
@@ -346,7 +357,8 @@
 
 	async function directory(job) {
 		const owner = job.tab;
-		const candidates = (await findDirectory(owner)).filter(tab => eligible(tab, owner));
+		const candidates = (await findDirectory(owner)).filter(tab =>
+			eligible(tab, owner) && ![...cancelling].some(call => call.tabId === tab.id));
 		const tab = candidates.find(t => t.id === owner.openerTabId) || candidates[0];
 		if (!tab) return null;
 		job.controller.signal.throwIfAborted();
@@ -373,6 +385,10 @@
 		const gone = h?.gone || new AbortController();
 		const signal = AbortSignal.any([job.controller.signal, h?.stop.signal || lost.signal]);
 		let timer, requestId, fetching = false;
+		const call = {tabId};
+		const activated = info => {
+			if (info.tabId === tabId) lost.abort();
+		};
 		const removed = id => {
 			if (id === tabId) {
 				lost.abort();
@@ -400,7 +416,9 @@
 				['http', 'https', 'socks', 'socks4'].includes(event.proxyInfo?.type));
 		}
 		function cancelFetch() {
+			h?.paths.delete(nonce);
 			if (!fetching || gone.signal.aborted) return;
+			if (borrowed) cancelling.add(call);
 			void browser.scripting.executeScript({
 				target, world: 'MAIN', args: [nonce],
 				func: key => { window.dispatchEvent(new Event('weave-stop-' + key)); }
@@ -415,6 +433,7 @@
 			if (!h) {
 				browser.tabs.onRemoved.addListener(removed);
 				browser.tabs.onUpdated.addListener(updated, {tabId});
+				if (borrowed) browser.tabs.onActivated.addListener(activated);
 			}
 			h?.paths.set(nonce, path);
 			before.addListener(sent, filter);
@@ -454,6 +473,7 @@
 			throw error;
 		} finally {
 			clearTimeout(timer);
+			cancelling.delete(call);
 			h?.paths.delete(nonce);
 			signal.removeEventListener('abort', cancelFetch);
 			before.removeListener(sent);
@@ -461,6 +481,7 @@
 			if (!h) {
 				browser.tabs.onRemoved.removeListener(removed);
 				browser.tabs.onUpdated.removeListener(updated);
+				if (borrowed) browser.tabs.onActivated.removeListener(activated);
 			}
 		}
 	}
@@ -476,7 +497,8 @@
 					const url = new URL(tab.url);
 					return await request(job, tab, url.origin + url.pathname);
 				} catch (error) {
-					if (!job.lostDirectory || job.controller.signal.aborted) throw error;
+					if (job.controller.signal.aborted) throw error;
+					if (!job.lostDirectory) return {status: 'W_TTV_GUEST'};
 					job.retried = true;
 				} finally {
 					job.borrowed = false;
@@ -508,15 +530,19 @@
 		try {
 			result = await lookup(job);
 		} catch (_) {
-			result = {status: job.page || job.borrowed ? 'W_TTV_GUEST' : 'W_TTV_HELPER'};
+			result = {status: job.page ? 'W_TTV_GUEST' : 'W_TTV_HELPER'};
 		}
 		if (job.controller.signal.aborted) return;
 		if (Date.now() >= job.deadline) return stop(job, 'W_TTV_TIMEOUT');
 		try {
 			job.sent = true;
 			job.port.postMessage(result ?? {status: 'W_TTV_GUEST'});
-			if (typeof result === 'string') await job.done.promise;
+			// Even an unsuccessful reply needs a delivery acknowledgement.
+			// Only retain the session while it can shorten the idle timer.
+			await job.done.promise;
 			clearTimeout(job.timer);
+			job.complete = true;
+			if (!helper?.clients.has(job)) stop(job);
 		} catch (_) {
 			stop(job);
 		}
@@ -524,7 +550,7 @@
 
 	function drain() {
 		while (active < limit && waiting.length) {
-			const focused = prioritize ? waiting.findIndex(job => job.tab.active) : -1;
+			const focused = prioritize ? waiting.findIndex(job => job.foreground) : -1;
 			const [job] = waiting.splice(Math.max(0, focused), 1);
 			prioritize = focused < 0;
 			if (job.controller.signal.aborted) continue;
@@ -555,7 +581,7 @@
 				top.pathname.toLowerCase().replace(/\/$/, '') !== '/' + login) return port.disconnect();
 			page = top.origin + top.pathname;
 		}
-		const job = {port, tab, login, page, controller: new AbortController(),
+		const job = {port, tab, login, page, foreground: tab.active, controller: new AbortController(),
 			done: Promise.withResolvers(), deadline: Date.now() + deadlineMs};
 		sessions.set(tab.id, job);
 		job.timer = setTimeout(() => stop(job, 'W_TTV_TIMEOUT'), deadlineMs);
@@ -566,7 +592,7 @@
 		try {
 			const settings = await browser.storage.local.get(['ttvLolPro', 'ttvUseDirectory']);
 			if (settings.ttvLolPro !== true) return stop(job);
-			job.directory = !page && settings.ttvUseDirectory === true;
+			job.directory = job.directory !== false && !page && settings.ttvUseDirectory === true;
 			if (!await browser.permissions.contains({permissions: ['scripting']})) return stop(job, 'W_TTV_DENIED');
 			if (job.controller.signal.aborted) return;
 			waiting.push(job);
@@ -586,7 +612,7 @@
 	});
 	browser.tabs.onActivated.addListener(({tabId, windowId}) => {
 		for (const job of waiting) {
-			if (job.tab.windowId === windowId) job.tab.active = job.tab.id === tabId;
+			if (job.tab.windowId === windowId) job.foreground = job.tab.id === tabId;
 		}
 		if (helper?.tab?.id === tabId) {
 			helper.released = true;

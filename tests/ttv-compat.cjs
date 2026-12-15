@@ -80,7 +80,7 @@ async function testBridge() {
 	const activated = subscribersEvent();
 	function subscribersEvent() {
 		const listeners = new Set();
-		return {addListener:fn=>listeners.add(fn), fire:event=>listeners.forEach(fn=>fn(event))};
+		return {addListener:fn=>listeners.add(fn), removeListener:fn=>listeners.delete(fn), fire:event=>listeners.forEach(fn=>fn(event))};
 	}
 	const timers = new Map(), helpers = new Map(), stores = new Set(), created = [], deleted = [];
 	const subscribers = () => {
@@ -442,6 +442,7 @@ async function testBridge() {
 	timers.delete(timer);timer();
 	await tick();
 	assert.equal(helpers.size,0,'idle even while live');
+	assert.equal(await receive(standalone),expected,'completed session is released with the idle helper');
 	live.close();clean();
 	const a=open(standalone),b=open({...standalone,tab:{...standalone.tab,id:45}});
 	assert.deepEqual(await Promise.all([a.promise,b.promise]),[expected,expected]);
@@ -449,6 +450,37 @@ async function testBridge() {
 	assert.notEqual(sent[0].target,sent[1].target);
 	a.close();b.close();await tick();clean();
 
+	// The last pending guest call may hang after a different player has
+	// finished its check. Its deadline must still release the shared tab.
+	const watching=open(standalone);
+	await watching.promise;
+	watching.done();
+	await tick();
+	fail='timeout';
+	const blocked=open(stream(7));
+	await tick();
+	const timeout=[...timers].find(([,ms])=>ms===12000)[0];
+	timeout();
+	assert.equal((await blocked.promise).status,'W_TTV_TIMEOUT');
+	await tick();
+	assert.equal(helpers.size,0,'hanging check must not pin the helper forever');
+	watching.close();
+	clean();
+	fail='hold';
+	const slow=[1,2,3,4].map(i=>open(stream(i)));
+	await tick();
+	assert.equal(gates.length,3);
+	const queuedTimer=[...timers].filter(([,ms])=>ms===12000).at(-1)[0];
+	queuedTimer();
+	assert.equal((await slow[3].promise).status,'W_TTV_TIMEOUT');
+	gates.forEach(g=>g.resolve());
+	await tick();
+	assert.equal(gates.length,3,'expired queue entry never starts');
+	slow.forEach(job=>job.close());
+	gates=[];
+	await tick();
+	clean();
+	fail='';
 	const other={...stream(1),tab:{...stream(1).tab,cookieStoreId:'firefox-container-other'}};
 	const count=created.length;
 	assert.ok((await Promise.all([receive(stream(2)),receive(other)])).every(Boolean));
@@ -494,6 +526,27 @@ async function testBridge() {
 	assert.equal(await lost,expected);
 	clean();
 	candidate=safe;
+	const moved=receive(standalone);
+	await tick();
+	candidate={...safe,active:true};
+	activated.fire({windowId:3,tabId:87});
+	await tick();
+	assert.equal(notifications.length,2,'user activated the catalog during a check');
+	notifications.shift()();
+	notifications.shift()();
+	assert.equal(await moved,expected);
+	clean();
+	candidate=safe;
+	const stoppedBorrow=open(standalone);
+	await tick();
+	const beforeRevoke=created.length;
+	changed({ttvUseDirectory:{newValue:false}},'local');
+	notifications.shift()();
+	assert.equal(await stoppedBorrow.promise,null);
+	await tick();
+	assert.equal(created.length,beforeRevoke,'no replay after withdrawing consent');
+	clean();
+	candidate=safe;
 	fail='';
 	route='direct';
 	const directCount=created.length;
@@ -501,6 +554,22 @@ async function testBridge() {
 	assert.equal(created.length,directCount);
 	route='https';
 	candidate=null;useDirectory=false;
+	// A tab lost in the middle of a check only gets one recovery. No
+	// direct answer or manual takeover may cause an automatic retry.
+	fail='late-response';
+	const recovered=receive(standalone);
+	await tick();
+	const [discarded]=helpers.values();
+	const generation=created.length;
+	discarded.discarded=true;
+	updates.fire(discarded.id,discarded.id,{discarded:true},discarded);
+	await tick();
+	assert.equal(created.length,generation+1);
+	assert.equal(notifications.length,2);
+	notifications.shift()();
+	notifications.shift()();
+	assert.equal(await recovered,expected);
+	clean();
 	fail='loading';
 	const stopped=Array.from({length:4},(_,i)=>receive(stream(i)));
 	await tick();
@@ -528,7 +597,7 @@ async function play({enabled = true, saved = 'CoolCmd', first = media, normal = 
 	const settings = {ttvLolPro:enabled,сНазваниеВарианта:saved,чБитрейтВарианта:1e9,чРазмерБуфера:2};
 	const loaded = [], queue = [], status = {}, events = [], writes = [], requests = [];
 	const companion = Promise.withResolvers(), preview = Promise.withResolvers();
-	let probes = 0, closed = 0, refresh, failed = false;
+	let probes = 0, closed = 0, refresh, failed = false, acknowledgements = 0;
 	const ctx = vm.createContext({
 		URL, performance, AbortController, AbortSignal, МАКС_ЗНАЧЕНИЕ_НАСТРОЙКИ:1e9,
 		СОСТОЯНИЕ_ОСТАНОВКА:0, СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ:1, СОСТОЯНИЕ_СМЕНА_ВАРИАНТА:9,
@@ -548,7 +617,7 @@ async function play({enabled = true, saved = 'CoolCmd', first = media, normal = 
 		browser:{runtime:{connect({name}){
 			assert.equal(name,'weave-get-playback');
 			probes++;
-			return {postMessage:msg=>assert.equal(msg,"complete"),onMessage:{addListener:fn=>companion.promise.then(fn)},onDisconnect:{addListener:noop},disconnect:()=>closed++};
+			return {postMessage:msg=>{assert.equal(msg,'complete'); acknowledgements++;},onMessage:{addListener:fn=>companion.promise.then(fn)},onDisconnect:{addListener:noop},disconnect:()=>closed++};
 		}}},
 		fetch:(uri,options)=>{requests.push([uri,options]);return preview.promise;},
 		м_Загрузчик:{ЗагрузитьСледующийСегмент:noop,async Загрузить(_,method,location) {
@@ -568,7 +637,7 @@ async function play({enabled = true, saved = 'CoolCmd', first = media, normal = 
 	ctx.player.onPlaying();
 	assert.equal(probes,Number(enabled));
 	return {loaded, queue, events, writes, status, settings, requests, player:ctx.player,
-		refresh:async(fail=false)=>{failed=fail;refresh();await tick();},closed:()=>closed,
+		refresh:async(fail=false)=>{failed=fail;refresh();await tick();},closed:()=>closed,acknowledgements:()=>acknowledgements,
 		reply:async(body=guest)=>{companion.resolve(body);await tick();},
 		ready:async(body=media)=>{preview.resolve(new Response(body,{status:body===null?403:200}));await tick();}};
 }
@@ -581,7 +650,10 @@ async function testPlayer() {
 	assert.equal(playNow.requests[0][0],url+'high.m3u8');
 	assert.equal(playNow.requests[0][1].credentials,'omit');
 	assert.ok(!playNow.queue.includes(9));
+	assert.equal(playNow.acknowledgements(),0);
 	await playNow.ready();
+	assert.equal(playNow.acknowledgements(),1);
+	assert.equal(playNow.closed(),0);
 	assert.deepEqual(playNow.events,[[2,'720p'],[3,'chunked']]);
 	assert.equal(playNow.status.textContent,'W_TTV_PROXY');
 	assert.deepEqual(playNow.writes,[]);
@@ -632,6 +704,7 @@ async function testPlayer() {
 	await stopped.reply();
 	assert.equal(stopped.requests.length,0);
 	assert.equal(stopped.closed(),1);
+	assert.equal(stopped.acknowledgements(),0);
 	const alone = await play();
 	await alone.reply({status:'W_TTV_DIRECT'});
 	assert.equal(alone.status.textContent,'W_TTV_DIRECT');
