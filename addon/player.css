@@ -75,9 +75,119 @@ body[data-состояние="1"] .weave-playback-caption,body[data-состоя
 body[data-состояние="1"] .weave-caption-loading,body[data-состояние="2"] .weave-caption-loading,body[data-состояние="4"] .weave-caption-loading,body[data-состояние="5"] .weave-caption-loading,body[data-состояние="3"] .weave-caption-ended,body[data-состояние="7"] .weave-caption-stopped,body[data-состояние="8"].weave-paused .weave-caption-paused {display:inline}
 @media(prefers-reduced-motion:reduce) {.анимацияинтерфейса .svg-busy {animation:none}}
 
-.weave-navigation-setting {display:flex;flex-direction:column;gap:.25rem;margin:.5rem;font:inherit;white-space:normal}
-.weave-navigation-setting select {width:100%;min-width:0;font:inherit}
-.weave-navigation-help {margin:.5rem;font:inherit;white-space:normal}
+/* Keep the editor out of the fixed-height accordion. */
+.настройки {
+	max-width: calc(100% - .5rem);
+	max-height: calc(100% - 2.625rem);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+input:not(:checked) + .заголовокнастроек + .группанастроек {visibility: hidden}
+#группадопфункции:checked + label + .группанастроек {
+	height: auto;
+	white-space: normal;
+}
+#группадопфункции + label + .группанастроек input {accent-color: rgb(var(--сЦветВыделения))}
+#weave-settings-customize, #weave-settings-back {
+	display: flex;
+	align-items: center;
+	gap: .55rem;
+	width: 100%;
+	height: auto;
+	padding: .4rem;
+	border-radius: .25rem;
+	font: inherit;
+	color: inherit;
+	background: none;
+	cursor: pointer;
+}
+#weave-settings-customize {
+	margin-top: .55rem;
+	background: rgba(var(--сЦветКнопок), .1);
+}
+#weave-settings-customize svg, #weave-settings-back svg {width: 1rem; height: 1rem}
+#weave-settings-customize svg:last-child {margin-left: auto; transform: rotate(180deg)}
+:is(#weave-settings-customize, #weave-settings-back):is(:hover, :focus-visible) {
+	color: #222;
+	background: rgb(var(--сЦветВыделения));
+	text-shadow: none;
+}
+.настройки:has(> #weave-settings-editor:not([hidden])) {
+	width: 27rem;
+	display: flex;
+	flex-direction: column;
+}
+.настройки:has(> #weave-settings-editor:not([hidden])) > :not(#weave-settings-editor) {display: none}
+.главноеменю:has(#weave-menu-customize:not([hidden])) {width: 30rem}
+.главноеменю:not(.меню-у-курсора) {
+	max-width: calc(100% - 3.125rem);
+	max-height: calc(100% - 2.625rem);
+}
+.weave-menu-items:has(> #weave-menu-customize:not([hidden])),
+#weave-menu-customize, #weave-settings-editor, .weave-navigation-host, .weave-navigation-editor {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+.weave-navigation-host {container-type: inline-size}
+.weave-navigation-editor {
+	white-space: normal;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+}
+.weave-navigation-heading, .weave-navigation-setting {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 5.8em 5.8em 4.6em;
+	align-items: center;
+	text-align: center;
+}
+.weave-navigation-heading {
+	color: rgb(var(--сЦветЗаголовка));
+	border-block: 1px solid rgba(var(--сЦветКнопок), .25);
+	padding-block: .4rem;
+	overflow: hidden;
+}
+.weave-navigation-rows {overflow: auto; overscroll-behavior: contain}
+.weave-navigation-heading, .weave-navigation-rows {scrollbar-gutter: stable}
+.weave-navigation-heading > :first-child, .weave-navigation-setting > span {
+	text-align: left;
+	padding: .25rem .4rem;
+}
+.weave-navigation-setting + .weave-navigation-setting {border-top: 1px solid rgba(var(--сЦветКнопок), .13)}
+.weave-navigation-setting:is(:hover, :focus-within) {background: rgba(var(--сЦветКнопок), .07)}
+.weave-navigation-setting label {
+	display: flex;
+	align-self: stretch;
+	justify-content: center;
+	align-items: center;
+	min-height: 1.875rem;
+	cursor: pointer;
+}
+.weave-navigation-setting label:hover {background: rgba(var(--сЦветВыделения), .15)}
+.weave-navigation-setting label span {display: none}
+.weave-navigation-setting input {
+	width: 1rem;
+	height: 1rem;
+	border: .1rem solid currentColor;
+	border-radius: 50%;
+	color: inherit;
+	cursor: pointer;
+}
+.weave-navigation-setting input:checked {
+	color: rgb(var(--сЦветВыделения));
+	background: radial-gradient(circle closest-side, currentColor 65%, transparent 70%);
+}
+.weave-navigation-setting input:focus-visible {outline: 2px solid currentColor; outline-offset: 3px}
+@media (forced-colors: active) {
+	.weave-navigation-setting input {appearance: auto}
+}
+@container (width < 21rem) {
+	.weave-navigation-heading {display: none}
+	.weave-navigation-setting {grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: .35rem}
+	.weave-navigation-setting > span {grid-column: 1 / -1; color: rgb(var(--сЦветЗаголовка))}
+	.weave-navigation-setting label {flex-direction: column; gap: .25rem; justify-content: start; padding: .3rem .1rem}
+	.weave-navigation-setting label span {display: block}
+}
 
 .weave-channel-status {position:absolute;right:3px;top:3px;width:10px;height:10px;box-sizing:border-box;border:2px solid rgba(var(--сЦветФона),1);border-radius:50%;pointer-events:none;background:transparent;box-shadow:0 0 0 1px currentColor;opacity:.55}
 .weave-channel-status[data-state=live] {background:#38c878;opacity:1}

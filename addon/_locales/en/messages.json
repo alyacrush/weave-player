@@ -1263,8 +1263,8 @@
   "W_MENU_CUSTOMIZE": {
     "message": "Customize menu"
   },
-  "W_MENU_CUSTOMIZE_HELP": {
-    "message": "Choose where each Twitch link appears. Your choices stay in this Firefox profile after updates."
+  "W_MENU_ITEM": {
+    "message": "Menu item"
   },
   "W_MENU_PLACE_MAIN": {
     "message": "Main menu"

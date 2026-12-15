@@ -4,10 +4,77 @@ const {firefox}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const source=fs.readFileSync('addon/player.js','utf8');
 const menuCode=source.slice(source.indexOf('const м_Меню ='),source.indexOf('const м_ПолноэкранныйРежим ='));
 const markup=fs.readFileSync('addon/player.html','utf8').replace(/<script[^>]*>.*?<\/script>/g,'').replace(/<link[^>]+>/g,'');
-const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf8'));
+async function checkSettingsEditor(page) {
+ const launch = page.locator('#weave-settings-customize');
+ const panel = page.locator('#weave-settings-editor');
+ const rows = panel.locator('.weave-navigation-rows');
+ const first = panel.locator('[name=menuLinkRecommended]');
+ const last = panel.locator('[name=menuLinkCopyChannel][value="0"]');
+ await page.evaluate(() => {
+  Узел('главноеменю').classList.remove('окнооткрыто');
+  for (const fn of Test.events['окно-закрыто-главноеменю']) fn();
+  Узел('настройки').classList.add('окнооткрыто');
+  for (const fn of Test.events['окно-открыто-настройки']) fn();
+ });
+ await page.locator('label[for=группадопфункции]').click();
+ await launch.press('Enter');
+ assert.equal(await panel.isVisible(), true);
+ assert.equal(await panel.getByRole('radiogroup').count(), 9);
+ assert.equal(await panel.getByRole('radio', {checked: true}).count(), 9);
+ assert.ok(await panel.locator('[name=menuLinkAllChannels][value="0"]').isChecked());
+ assert.equal(await page.evaluate(() => Test.globalEnter), 0);
+ await first.first().press('ArrowRight');
+ assert.ok(await first.nth(1).isChecked());
+ assert.equal(await page.evaluate(() => Test.settings.menuLinkRecommended), 1);
+ for (const [width, height, scale] of [[501, 541, 125], [400, 320, 100], [320, 240, 150]]) {
+  await page.setViewportSize({width, height});
+  await page.evaluate(percent => {
+   document.documentElement.style.fontSize = percent + '%';
+   Узел('проигрыватель').classList.toggle('ужатьнастройки', innerHeight * 100 / percent <= 412);
+  }, scale);
+  const layout = await panel.evaluate(editor => {
+   const rect = editor.getBoundingClientRect();
+   const list = editor.querySelector('.weave-navigation-rows');
+   return {
+    inside: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+    overflow: [...editor.querySelectorAll('div, span, label')].some(node => node.scrollWidth > node.clientWidth + 1),
+    height: list.clientHeight,
+    content: list.scrollHeight
+   };
+  });
+  assert.ok(layout.inside && !layout.overflow && layout.height > 0, JSON.stringify(layout));
+  if (width === 501) assert.ok(layout.content <= layout.height + 1, JSON.stringify(layout));
+  await rows.evaluate(list => { list.scrollTop = list.scrollHeight; });
+  assert.ok(await last.evaluate(input => {
+   const rect = input.getBoundingClientRect();
+   return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === input;
+  }), 'last row must be reachable');
+  assert.ok(await panel.locator('#weave-settings-back').isVisible());
+ }
+ await last.check();
+ await last.press('Escape');
+ assert.ok(await launch.evaluate(button => document.activeElement === button));
+ await launch.click();
+ assert.ok(await last.isChecked());
+ await panel.locator('#weave-settings-back').click();
+ assert.ok(await launch.isVisible());
+ await page.evaluate(() => {
+  Узел('настройки').classList.remove('окнооткрыто');
+  document.documentElement.style.removeProperty('font-size');
+  Узел('проигрыватель').classList.remove('ужатьнастройки');
+ });
+ await page.setViewportSize({width:1280, height:900});
+ await page.evaluate(() => м_Окно.открыть());
+ await page.locator('#weave-twitch-menu').click();
+ await page.locator('#weave-customize-menu').click();
+ assert.ok(await page.locator('#weave-popup-navigation-settings [name=menuLinkCopyChannel][value="0"]').isChecked());
+}
+
 (async()=>{
  const browser=await firefox.launch();
  try {
+ for (const locale of ['en', 'ru']) {
+  const messages=JSON.parse(fs.readFileSync(`addon/_locales/${locale}/messages.json`,'utf8'));
   const context=await browser.newContext();
   await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:markup}));
   const page=await context.newPage();
@@ -46,13 +113,6 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   await page.waitForFunction(()=>Test.requests.some(r=>r.action==='view'));
   assert.equal(await page.evaluate(()=>Test.requests.filter(r=>r.action==='view').length),1);
   assert.equal(await page.evaluate(()=>Test.statusRequests),0,'closed menu must not check status');
-  for(const locale of ['en','ru']) {
-   await page.evaluate(catalog=>{
-    Test.catalog=catalog;
-    for(const node of document.querySelectorAll('#главноеменю [data-i18n]')) {
-     const key=node.getAttribute('data-i18n').split('^')[0];if(key&&catalog[key])node.textContent=catalog[key].message;
-    }
-   },JSON.parse(fs.readFileSync(`addon/_locales/${locale}/messages.json`,'utf8')));
   for(const size of [{width:1280,height:900},{width:700,height:500},{width:400,height:320}]) {
    await page.setViewportSize(size);
    await page.evaluate(()=>document.body.classList.toggle('ужатьглавноеменю',innerHeight<700));
@@ -72,7 +132,6 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
    assert.ok(result.count>0);assert.equal(result.count,result.expected);
    assert.ok(result.left>=-1&&result.top>=-1&&result.right<=result.width+1&&result.bottom<=result.height+1,JSON.stringify(result));
    assert.ok(result.lastBottom<=result.railBottom+1);
-  }
   }
   await page.setViewportSize({width:1280,height:900});
   await page.evaluate(()=>document.body.classList.remove('ужатьглавноеменю'));
@@ -114,12 +173,12 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   await page.locator('#weave-twitch-menu').click();
   await page.locator('#weave-customize-menu').click();
   for(const id of await page.evaluate(()=>WeaveMenuNavigation.links.map(([id])=>id))) {
-   await page.locator('#weave-popup-navigation-settings-'+id).selectOption('2');
+   await page.locator(`[aria-labelledby="weave-placement-${id}"] input[value="2"]`).check();
    assert.equal(await page.locator('#weave-main-links [data-weave-navigation="'+id+'"]').count(),1);
   }
-  await page.locator('#weave-popup-navigation-settings-allChannels').selectOption('0');
+  await page.locator('input[name=menuLinkAllChannels][value="0"]').check();
   assert.equal(await page.locator('[data-weave-navigation="allChannels"]').isVisible(),false);
-  assert.equal(await page.locator('#weave-settings-navigation-settings-allChannels').inputValue(),'0');
+  assert.equal(await page.evaluate(() => Test.settings.menuLinkAllChannels), 0);
   await page.locator('#weave-back-customize').press('Escape');
   assert.equal(await page.locator('#weave-menu-twitch').isVisible(),true);
   await page.locator('#weave-back-twitch').click();
@@ -137,9 +196,11 @@ const messages=JSON.parse(fs.readFileSync('addon/_locales/en/messages.json','utf
   await page.evaluate(()=>{const toggle=document.getElementById('weave-show-channels');toggle.checked=false;toggle.dispatchEvent(new Event('change'))});
   assert.equal(await page.locator('#weave-channel-rail').isVisible(),false);
   assert.equal(await page.evaluate(()=>Test.records.length),30);
+  await checkSettingsEditor(page);
   assert.deepEqual(errors,[]);
   assert.ok(await page.evaluate(()=>Test.repositions)<100,'ResizeObserver must settle');
-  await browser.close();
-  console.log('PASS: compact nine-row menu in English/Russian, no overlapping text, unbroken F1, original theme/opacity, submenus, All channels and history');
+  await context.close();
+  console.log('PASS: compact menu, theme, avatars and shared settings editor in ' + locale);
+ }
  } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

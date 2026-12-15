@@ -1276,8 +1276,8 @@
   "W_MENU_CUSTOMIZE": {
     "message": "Настроить меню"
   },
-  "W_MENU_CUSTOMIZE_HELP": {
-    "message": "Выберите, где показывать ссылки Twitch. Настройки сохранятся в этом профиле Firefox после обновления."
+  "W_MENU_ITEM": {
+    "message": "Пункт меню"
   },
   "W_MENU_PLACE_MAIN": {
     "message": "Основное меню"

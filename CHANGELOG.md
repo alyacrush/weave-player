@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.14.1
+
+- Fix clipped menu settings. Open the same editor from Twitch sections or Extra features. Choose a location for each link in one click. On small screens the list scrolls while the Back button stays visible.
+
 ## 2026.12.11.5
 
 - Show live/offline/unknown indicators on visible channel avatars. Check on menu open, batch requests and share a three-minute in-memory cache across player tabs. No periodic polling or disk writes for statuses.
