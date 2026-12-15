@@ -27,11 +27,15 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Type',mime)
         self.send_header('Cache-Control','no-store')
         self.send_header('Content-Length',str(len(data)))
+        self.send_header('Access-Control-Allow-Origin','*')
         self.end_headers()
         self.wfile.write(data)
     def do_GET(self):
         path=urllib.parse.urlsplit(self.path).path
         if path.startswith('/api/channel/hls/'):
+            assert 'Cookie' not in self.headers and 'Authorization' not in self.headers
+            if self.path.startswith('http://media.weave.invalid/'):
+                self.server.calls['viaProxy']+=1
             kind,body='master',INTRO+HIGH+BASE
         elif path=='/preview':
             kind,body='preview',MEDIA
@@ -42,12 +46,20 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.server.calls[kind]+=1
         time.sleep(.04)
         self.reply(body,'text/html' if body==PAGE else 'text/plain')
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin','*')
+        self.send_header('Access-Control-Allow-Methods','POST, GET, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers','Client-ID, X-Device-ID, Content-Type')
+        self.end_headers()
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers['content-length'])))
         if self.path=='/sample':
             self.server.phases[data['phase']]=data
             return self.reply('ok')
-        if self.path!='/gql': return self.send_error(404)
+        if urllib.parse.urlsplit(self.path).path!='/gql': return self.send_error(404)
+        if self.path.startswith('http://token.weave.invalid/'):
+            self.server.calls['tokenViaProxy']+=1
         self.server.calls['token']+=1
         assert 'Cookie' not in self.headers and 'Authorization' not in self.headers
         time.sleep(.04)
@@ -62,29 +74,64 @@ def sources(work,label):
               s[s.index('const м_Список ='):s.index('const м_Преобразователь =')])
     (work/'bridge.js').write_text(bridge)
     (work/'playlist.js').write_text(playlist)
-    if label=='B':
-        subprocess.run(['git','apply','--no-index',str(HERE/'isolated.patch')],cwd=work,check=True)
-    return [(work/f).read_text() for f in ('bridge.js','playlist.js')]
+    original=bridge
+    subprocess.run(['git','apply','--no-index',str(HERE/'isolated.patch')],cwd=work,check=True)
+    bridge,playlist=[(work/f).read_text() for f in ('bridge.js','playlist.js')]
+    if label=='A':
+        # Compare the same response join in both designs. Preserve the old
+        # directory lookup and concurrent requests, with no tab creation.
+        directory=original[original.index('async function directory('):original.index('async function handle(')]
+        bridge=bridge[:bridge.index('async function isolated(')] + directory + """
+    async function isolated(job) {
+        const target = await directory(job.tab);
+        if (!target) return null;
+        const page = new URL(target.url);
+        return request(target.id, job.login, page.origin + page.pathname, job.controller.signal);
+    }
+    """ + bridge[bridge.index('function drain()'):]
+        bridge=bridge.replace('const limit = 2;', 'const limit = 10;')
+    return bridge,playlist
 
-def prepare(work,label,n,directory,origin):
+def install_fixture_router(driver,port):
+    # A separate, temporary Firefox extension. Only two reserved test hosts
+    # are eligible. The loopback server generates responses and never forwards.
+    with tempfile.TemporaryDirectory() as tmp:
+        folder=Path(tmp)
+        sites=['http://token.weave.invalid/*','http://media.weave.invalid/*']
+        m={'manifest_version':2,'name':'Weave fixture router','version':'1.0',
+           'browser_specific_settings':{'gecko':{'id':'quality-router@example.invalid','strict_min_version':'140.0'}},
+           'permissions':['proxy',*sites], 'background':{'scripts':['router.js']}}
+        (folder/'manifest.json').write_text(json.dumps(m))
+        (folder/'router.js').write_text(
+            "browser.proxy.onRequest.addListener(() => ({" +
+            "type:'http',host:'127.0.0.1',port:"+str(port)+
+            "}),{urls:"+json.dumps(sites)+"});")
+        driver.install_addon(str(folder), temporary=True)
+
+def prepare(work,label,n,directory,origin,mode='normal'):
     bridge,playlist=sources(work,label)
-    # Benchmark only. Send all guest calls to the loopback fixture. The test
-    # accepts its local master response instead of requiring a real proxy.
+    # No public requests and no changes to Firefox's proxy confirmation.
     bridge=bridge.replace("url: ['https://www.twitch.tv/directory*', 'https://m.twitch.tv/directory*']",
                           "url: ['http://127.0.0.1/directory*']")
     bridge=bridge.replace(r"/^https:\/\/(www|m)\.twitch\.tv\/directory(?:[/?#]|$)/.test(other.url)",
                           "other.url===originURL+'/directory'")
-    for host in ('www.twitch.tv','m.twitch.tv','gql.twitch.tv','usher.ttvnw.net'):
+    for host in ('www.twitch.tv','m.twitch.tv'):
         bridge=bridge.replace('https://'+host,origin)
-    bridge=bridge.replace("urls: [path + '*']", "urls: ['http://127.0.0.1/*']")
-    bridge=bridge.replace("p.startsWith('https://')","p.startsWith('http://127.0.0.1/')")
-    bridge=bridge.replace("['http', 'https', 'socks', 'socks4'].includes(event.proxyInfo?.type)",
-                          "event.url.startsWith(originURL+'/api/channel/hls/')")
-    # Observe the existing decision without delaying it or accepting unchecked responses.
-    bridge=bridge.replace('proxied = event.statusCode', "mark(tabId,'match',event); proxied = event.statusCode")
-    bridge=bridge.replace('const result = results?.[0];', "mark(tabId,proxied?'confirmed':'unconfirmed'); const result = results?.[0];")
+    master=origin if mode=='direct' else 'http://media.weave.invalid'
+    bridge=bridge.replace('https://usher.ttvnw.net',master)
+    bridge=bridge.replace('https://gql.twitch.tv','http://token.weave.invalid')
+    bridge=bridge.replace("urls: [path + '*']", "urls: ['http://127.0.0.1/*','http://media.weave.invalid/*']")
+    bridge=bridge.replace("p.startsWith('https://')","p.startsWith('http://')")
+    # Measure per request. Never expose the URL, nonce, or token in the artifact.
+    bridge=bridge.replace('confirmation.resolve(event.statusCode', "mark(nonce,'match',event); confirmation.resolve(event.statusCode")
+    bridge=bridge.replace('const result = results?.[0];', "mark(nonce,'body'); const result = results?.[0];")
+    bridge=bridge.replace('return proxied ? body', "mark(nonce,proxied?'confirmed':'unconfirmed'); return proxied ? body")
+    if mode=='delayed':
+        # Force Firefox's real response to be handled after the body arrives.
+        bridge=bridge.replace('function observe(event) {',
+            'function observe(event) { setTimeout(() => received(event), 150); } function received(event) {')
     playlist=playlist.replace('await fetch(address,','await previewFetch(address,')
-    assert 'await previewFetch(' in playlist and 'event.proxyInfo' not in bridge
+    assert 'await previewFetch(' in playlist and 'event.proxyInfo' in bridge and 'mark(nonce' in bridge
     # Both versions finish in finally. The older bridge can silently keep
     # the ordinary quality after no proxy match, with no second status event.
     hook='if (this.check === controller) this.check = null;'
@@ -100,7 +147,7 @@ def prepare(work,label,n,directory,origin):
     # Only the disposable test profile and local fixture. No Weave release manifest.
     m={'manifest_version':2,'name':'Weave local quality test','version':'1.0',
        'browser_specific_settings':{'gecko':{'id':'quality-test@example.invalid'}},
-       'permissions':['http://127.0.0.1/*','storage','cookies','contextualIdentities',
+       'permissions':['http://127.0.0.1/*','http://media.weave.invalid/*','http://token.weave.invalid/*','storage','cookies','contextualIdentities',
                       'tabHide','scripting','webRequest','webRequestBlocking'],
        'background':{'scripts':['config.js','bridge.js','control.js']}}
     (work/'manifest.json').write_text(json.dumps(m))
@@ -137,7 +184,7 @@ def summarize(raw):
     traces=phases['end']['traces']
     rejected=[x for x in traces if 'unconfirmed' in x]
     done=phases['done']
-    result=dict(label=raw['label'],n=raw['n'],directory=raw['directory'],round=raw['round'],
+    result=dict(mode=raw['mode'],label=raw['label'],n=raw['n'],directory=raw['directory'],round=raw['round'],
         start=phases['playing']['startup'],first=done['first'],last=done['last'],
         pss0=mem(quiet),peak=max(r[2] for r in full)-mem(quiet),tail=mem(after)-mem(quiet),
         cpu0=cpu(quiet),cpu2s=cpu(burst)*20,cpu4s=cpu(total)*40,cpuAfter=cpu(after),
@@ -146,13 +193,14 @@ def summarize(raw):
         upgrades=sum(r['selected']==1080 for r in done['results']),
         status=dict(Counter(r['status'] for r in done['results'])),
         seen=sum('seen' in x for x in traces),matched=sum('match' in x for x in traces),
-        rejected=len(rejected),late=sum(x.get('seen',0)>x['unconfirmed'] for x in rejected),
+        rejected=len(rejected),late=sum(x.get('match',0)>x.get('body',0) for x in traces),
+        proxy=sum(x.get('proxy',False) for x in traces),
         missed=sum('seen' in x and 'match' not in x for x in rejected),
         cached=sum(x.get('cached',False) for x in traces),
         dropped=sum(r['frames'][1]-r['frames0'][1] for r in done['results']))
     return {k:round(v,2) if isinstance(v,float) else v for k,v in result.items()}
 
-def measure(label,n,directory,round_no,server):
+def measure(label,n,directory,round_no,server,mode='normal'):
     from selenium import webdriver
     from selenium.webdriver.firefox.service import Service
     options=webdriver.FirefoxOptions()
@@ -162,12 +210,13 @@ def measure(label,n,directory,round_no,server):
     service=Service(executable_path=shutil.which('geckodriver'))
     origin='http://127.0.0.1:'+str(server.server_port)
     with tempfile.TemporaryDirectory() as tmp:
-        manifest=prepare(Path(tmp),label,n,directory,origin)
+        manifest=prepare(Path(tmp),label,n,directory,origin,mode)
         with webdriver.Firefox(options=options,service=service) as driver:
+            install_fixture_router(driver,server.server_port)
             proc=psutil.Process(driver.capabilities['moz:processID'])
             server.calls=Counter()
             server.phases={}
-            raw=dict(label=label,n=n,directory=directory,round=round_no,phases=server.phases,
+            raw=dict(mode=mode,label=label,n=n,directory=directory,round=round_no,phases=server.phases,
                      samples=[],calls=server.calls,firefox=driver.capabilities['browserVersion'])
             driver.install_addon(str(manifest.parent),temporary=True)
             end=time.monotonic()+42
@@ -181,7 +230,9 @@ def measure(label,n,directory,round_no,server):
                 raise RuntimeError([label,n,server.calls,server.phases])
             result=summarize(raw)
             print('QUALITY_ROW',json.dumps(result))
-            if result['rejected']:print('TRACE',json.dumps(server.phases['end']['traces']))
+            if result['rejected'] or result['upgrades']!=n:print('TRACE',json.dumps(server.phases['end']['traces']))
+            if mode=='normal' and directory and not result['proxy']:
+                raise AssertionError(('Fixture proxy missing',result))
             return result
 
 def main():
@@ -203,6 +254,8 @@ def main():
             row=measure(label,1,False,0,server)
             rows.append(row)
             assert not row['tabsLeft'] and not row['storesLeft'],row
+        for mode,idx,n in [('normal',5,10),('delayed',6,10),('direct',7,1)]:
+            rows.append(measure('B',n,False,idx,server,mode))
         server.shutdown()
     for n in (1,10):
         for label in 'AB':
@@ -211,7 +264,17 @@ def main():
             print('QUALITY_MEDIAN',label,n,json.dumps({k:round(stats.median(r[k] for r in group),2) for k in keys}))
     (OUT/'quality-summary.json').write_text(json.dumps(rows,indent=2))
     incomplete=[(r['label'],r['round'],r['upgrades'],r['n']) for r in rows if r['directory'] and r['upgrades']!=r['n']]
-    incomplete.extend((r['label'],0,r['upgrades'],int(r['label']=='B')) for r in rows
-                      if not r['directory'] and r['upgrades']!=int(r['label']=='B'))
+    for r in rows:
+        wanted = r['n'] if (r['directory'] or r['label']=='B') and r['mode']!='direct' else 0
+        requests = 0 if r['label']=='A' and not r['directory'] else r['n']
+        assert r['calls'].get('tokenViaProxy',0)==requests and r['calls'].get('master',0)==requests,r
+        assert r['calls'].get('viaProxy',0)==r['proxy']==wanted,r
+        assert r['calls'].get('preview',0)==r['upgrades'],r
+        assert not r['tabsLeft'] and not r['storesLeft'] and r['concurrent']<=2,r
+        assert r['stores']==(r['n'] if r['label']=='B' else 0),r
+        if r['mode']=='delayed': assert r['late']>0,r
+        if r['mode']=='direct': assert r['status']=={'W_TTV_DIRECT':1},r
+        if not r['directory'] and r['upgrades']!=wanted:
+            incomplete.append((r['label'],r['round'],r['upgrades'],wanted))
     assert not incomplete,('Quality selections failed',incomplete)
 if __name__=='__main__':main()

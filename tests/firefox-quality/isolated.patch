@@ -1,6 +1,6 @@
 --- a/bridge.js
 +++ b/bridge.js
-@@ -2,8 +2,6 @@
+@@ -2,10 +2,11 @@
  
  // Firefox only. No external messaging API or access to another add-on's storage.
  (() => {
@@ -8,8 +8,13 @@
 -	let generation = 0;
  	const player = browser.runtime.getURL('player.html');
  	const maxLength = 128 * 1024;
++	// Firefox may deliver onResponseStarted after the page returns the body.
++	// This is an upper bound for missing events, never a delay before playback.
++	const confirmationTimeout = 500;
  
-@@ -83,10 +81,10 @@
+ 	// Serialized by Firefox. Everything in MAIN is visible to Twitch and other
+ 	// page scripts. Never pass an account token, a real device ID or options here.
+@@ -83,107 +84,237 @@
  		return variants && !needsUrl ? lines.join('\n') + '\n' : null;
  	}
  
@@ -18,11 +23,16 @@
  		const nonce = crypto.randomUUID();
  		const path = 'https://usher.ttvnw.net/api/channel/hls/' + login + '.m3u8';
 -		let timer, proxied = false;
-+		let proxied = false;
++		const confirmation = Promise.withResolvers();
++		let timer;
  		function observe(event) {
  			if (event.tabId !== tabId || event.frameId !== 0 || event.method !== 'GET' ||
  				!event.url.startsWith(path + '?') || new URL(event.url).searchParams.get('weave_request') !== nonce) return;
-@@ -96,94 +94,212 @@
+-			proxied = event.statusCode === 200 && !event.fromCache &&
+-				['http', 'https', 'socks', 'socks4'].includes(event.proxyInfo?.type);
++			confirmation.resolve(event.statusCode === 200 && !event.fromCache &&
++				['http', 'https', 'socks', 'socks4'].includes(event.proxyInfo?.type));
+ 		}
  		const responses = browser.webRequest.onResponseStarted;
  		responses.addListener(observe, {tabId, urls: [path + '*'], types: ['xmlhttprequest']});
  		try {
@@ -39,14 +49,26 @@
 +			}));
  			const result = results?.[0];
 -			if (!proxied || result?.frameId !== 0 || result.error || typeof result.result !== 'string') return null;
+-			return validate(result.result.replaceAll('\r\n', '\n'));
 +			if (result?.frameId !== 0 || result.error || typeof result.result !== 'string') return null;
-+			if (!proxied) return {status: 'W_TTV_DIRECT'};
- 			return validate(result.result.replaceAll('\r\n', '\n'));
++			const body = validate(result.result.replaceAll('\r\n', '\n'));
++			if (!body) return null;
++			// A matching direct response is final too. Never infer proxy use from
++			// the playlist alone or from a different request for this channel.
++			timer = setTimeout(() => confirmation.resolve(false), confirmationTimeout);
++			const proxied = await untilCancelled(signal, confirmation.promise);
++			return proxied ? body : {status: 'W_TTV_DIRECT'};
  		} finally {
-+			responses.removeListener(observe);
-+		}
-+	}
-+
+ 			clearTimeout(timer);
+ 			responses.removeListener(observe);
+ 		}
+ 	}
+ 
+-	function clear(tabId) {
+-		clearTimeout(handoffs.get(tabId)?.timer);
+-		handoffs.delete(tabId);
+-	}
+-	browser.tabs.onRemoved.addListener(clear);
 +	// Each port is tied to one player document. Closing or navigating that
 +	// document disconnects the port, even when the owner tab ID is reused.
 +	const jobs = new Map();
@@ -93,6 +115,9 @@
 +			name: 'Weave ' + crypto.randomUUID().slice(0, 8), color: 'blue', icon: 'fingerprint'
 +		});
 +		let helper, unblock, updated;
++		const removed = id => {
++			if (id === helper.id) controller.abort();
++		};
 +		let navigated = false, released = false;
 +		try {
 +			// Never race creation against cancellation. Keep ownership of resources
@@ -103,6 +128,7 @@
 +			});
 +			signal.throwIfAborted();
 +			if (helper.cookieStoreId !== cookieStoreId || helper.active) return null;
++			browser.tabs.onRemoved.addListener(removed);
 +			const hidden = await browser.tabs.hide(helper.id);
 +			if (!hidden.includes(helper.id)) return {status: 'W_TTV_HIDE'};
 +			signal.throwIfAborted();
@@ -135,6 +161,7 @@
 +			signal.throwIfAborted();
 +			return await request(helper.id, login, page, signal);
 +		} finally {
++			browser.tabs.onRemoved.removeListener(removed);
 +			if (updated) browser.tabs.onUpdated.removeListener(updated);
 +			unblock?.();
 +			// Never close a tab the user has taken over, or remove a container
@@ -181,16 +208,7 @@
 +			// No request data or error strings are sent back to the UI.
 +			result = {status: job.page ? 'W_TTV_GUEST' : 'W_TTV_HELPER'};
 +		} finally {
- 			clearTimeout(timer);
--			responses.removeListener(observe);
--		}
--	}
--
--	function clear(tabId) {
--		clearTimeout(handoffs.get(tabId)?.timer);
--		handoffs.delete(tabId);
--	}
--	browser.tabs.onRemoved.addListener(clear);
++			clearTimeout(timer);
 +			const {signal} = job.controller;
 +			if (!result) result = {status: 'W_TTV_GUEST'};
 +			if (signal.aborted) result = signal.reason === 'timeout' ? {status: 'W_TTV_TIMEOUT'} : null;

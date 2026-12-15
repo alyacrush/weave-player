@@ -2,18 +2,20 @@
 // The extension is temporary. Its only allowed network origin is the local fixture.
 const diagnostics = new Map();
 // No URLs or tokens in the log. Only timings for our loopback playlist.
-function mark(tab,step,event){
- const trace=diagnostics.get(tab) || {};
+function mark(nonce,step,event){
+ const trace=diagnostics.get(nonce) || {};
  trace[step]=Date.now();
  if(event) {
   trace.status=event.statusCode;
+  trace.proxy=event.proxyInfo?.type==='http';
   trace.cached=!!event.fromCache;
  }
- diagnostics.set(tab,trace);
+ diagnostics.set(nonce,trace);
 }
 browser.webRequest.onResponseStarted.addListener(e=>{
- if(e.url.startsWith(originURL+'/api/channel/hls/'))mark(e.tabId,'seen',e);
-},{urls:['http://127.0.0.1/*'],types:['xmlhttprequest']});
+ const url=new URL(e.url);
+ if(url.pathname.startsWith('/api/channel/hls/'))mark(url.searchParams.get('weave_request'),'seen',e);
+},{urls:['http://127.0.0.1/*','http://media.weave.invalid/*'],types:['xmlhttprequest']});
 const clients = new Set(), ready = [], results = [], after = [], errors = [];
 let peakHelpers = 0, helpers = 0, created = 0;
 const note = e => errors.push(String(e).slice(0,200));
