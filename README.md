@@ -7,7 +7,7 @@ adjust buffering and replay the part of a stream already in the buffer.
 
 [Install from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/weave-player-for-twitch/)
 
-Available in English and Russian. Requires desktop Firefox 140 or later.
+Available in English and Russian.
 The store link installs Mozilla’s latest approved release. Newer changes in
 `main` can be available in the source before they reach the store.
 
@@ -36,15 +36,16 @@ opens, only for visible channels, with a three-minute cache and no background po
 On the standalone page, Weave remembers the dark theme selected in the Twitch
 chat settings when you close chat or open another channel.
 
-## Quality in this test build
+## Stream quality
 
 **Best** selects the highest available quality by default. Choose a specific
 quality to keep it even if a higher option appears.
 
-**TTV LOL PRO compatibility** is optional and off by default. To try it,
-enable it under **Additional features**, grant the requested permissions
-and start a stream. The video starts before Weave checks for more qualities.
-Open **How quality checks work** to see the status.
+Weave works on its own. If you also use [TTV LOL PRO](https://addons.mozilla.org/firefox/addon/ttv-lol-pro/),
+you can enable **TTV LOL PRO compatibility** in **Settings → Extra features**.
+This option is off by default. Allow the requested permissions and open a
+stream. Weave starts playback, then checks once for higher quality. Open
+**How quality checks work** to see the result.
 
 The embedded player uses the current channel page. Standalone players can
 share one muted, hidden Twitch tab in a temporary Firefox container. Weave
@@ -83,7 +84,7 @@ python scripts/build.py
 
 The build writes an unsigned `.xpi` and its SHA-256 checksum to `dist/`.
 See the [channel status measurements](docs/performance/channel-status-2026.12.11.5.md)
-for a controlled comparison with the preceding version.
+for a comparison of versions 2026.12.11.4 and 2026.12.11.5.
 
 ## Repository layout
 

@@ -1,6 +1,6 @@
 # Weave privacy notes
 
-These notes describe the Firefox test build with asynchronous quality checks.
+These notes describe Weave Player for Twitch 2026.12.15.3 for desktop Firefox.
 
 ## Watching a stream
 

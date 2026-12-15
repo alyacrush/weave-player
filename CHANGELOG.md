@@ -1,10 +1,13 @@
 # Changelog
 
-## 2026.12.15.3 (test build)
+## 2026.12.15.3
 
-- Share one temporary Firefox tab for standalone quality checks. Close it after five idle seconds or when the last related stream stops.
-- Optionally reuse a background Twitch directory in the same window and cookie store. This requires a separate opt-in.
-- Limit extra checks to three, prioritize the selected stream and allow up to twelve seconds including time in the queue. Preserve the normal stream and manual choices.
+Changes since 2026.12.11.5
+
+- The Twitch menu editor now fits small windows. Open **Customize menu** from **Twitch sections** or **Extra features**. Your saved shortcuts stay in place.
+- Optional **TTV LOL PRO compatibility** checks for higher quality after playback starts. **Best** switches automatically when a higher quality is available. A manual selection stays in effect.
+- Standalone players share one temporary Firefox tab for up to three simultaneous checks. Weave closes it after five idle seconds or when the last related stream stops.
+- You can allow Weave to use an open Twitch directory in the same window and Firefox container. Both options are off by default. See the [privacy notes](PRIVACY.md) for permissions and guest requests.
 
 ## 2026.12.15.2 (test build)
 
