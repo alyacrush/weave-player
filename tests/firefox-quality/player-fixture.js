@@ -14,7 +14,7 @@ function report(){
 const field={set textContent(value){
  status=value;
  if(value==='W_TTV_NORMAL'||value==='W_TTV_CHECKING'||value==='W_TTV_MEDIA')return;
- if(value==='W_TTV_PROXY')return;
+ if(value==='W_TTV_PROXY' && selected!==1080)return;
  report();
 }};
 const noop=()=>{};
@@ -27,7 +27,7 @@ const Ждать=(_,ms)=>ms===-Infinity?Promise.resolve():new Promise(()=>{});
 const ДобавитьОбработчикИсключений=fn=>fn,м_Журнал=new Proxy({},{get:()=>noop});
 const м_Статистика={РазобранСписокСегментов:noop,ДобавленыСегментыВОчередь:noop};
 const м_События={ПослатьСобытие:(_, [variants,active])=>{
- if(active){selected=active.height;if(selected===1080)report();}
+ if(active){selected=active.height;if(selected===1080)queueMicrotask(report);}
 }};
 const г_моОчередь={Добавить:item=>item};
 class Сегмент{constructor(stage,data){this.data=data;}}

@@ -80,6 +80,9 @@ def prepare(work,label,n,directory,origin):
     bridge=bridge.replace("p.startsWith('https://')","p.startsWith('http://127.0.0.1/')")
     bridge=bridge.replace("['http', 'https', 'socks', 'socks4'].includes(event.proxyInfo?.type)",
                           "event.url.startsWith(originURL+'/api/channel/hls/')")
+    # Observe the existing decision without delaying it or accepting unchecked responses.
+    bridge=bridge.replace('proxied = event.statusCode', "mark(tabId,'match',event); proxied = event.statusCode")
+    bridge=bridge.replace('const result = results?.[0];', "mark(tabId,proxied?'confirmed':'unconfirmed'); const result = results?.[0];")
     playlist=playlist.replace('await fetch(address,','await previewFetch(address,')
     assert 'await previewFetch(' in playlist and 'event.proxyInfo' not in bridge
     (work/'bridge.js').write_text(bridge)
@@ -122,17 +125,25 @@ def summarize(raw):
     def cpu(rows):
         return 100*(rows[-1][1]-rows[0][1])/(rows[-1][0]-rows[0][0])
     def mem(rows):return stats.median(r[2] for r in rows)
-    # Same 2 s observation window for fast and slow checks, including teardown.
+    # Capture the entire check, including the last two queued helpers.
     burst=[r for r in samples if t('check')-60<=r[0]<=t('check')+2000]
+    total=[r for r in samples if t('check')-60<=r[0]<=t('check')+4000]
+    full=[r for r in samples if t('check')-60<=r[0]<=t('done')+300]
+    traces=phases['end']['traces']
+    rejected=[x for x in traces if 'unconfirmed' in x]
     done=phases['done']
     result=dict(label=raw['label'],n=raw['n'],directory=raw['directory'],round=raw['round'],
         start=phases['playing']['startup'],first=done['first'],last=done['last'],
-        pss0=mem(quiet),peak=max(r[2] for r in burst)-mem(quiet),tail=mem(after)-mem(quiet),
-        cpu0=cpu(quiet),cpu2s=cpu(burst)*20,cpuAfter=cpu(after),
+        pss0=mem(quiet),peak=max(r[2] for r in full)-mem(quiet),tail=mem(after)-mem(quiet),
+        cpu0=cpu(quiet),cpu2s=cpu(burst)*20,cpu4s=cpu(total)*40,cpuAfter=cpu(after),
         stores=done['created'],concurrent=done['peakHelpers'],tabsLeft=phases['end']['tabsLeft'],
         storesLeft=phases['end']['storesLeft'],calls=dict(raw['calls']),
         upgrades=sum(r['selected']==1080 for r in done['results']),
         status=dict(Counter(r['status'] for r in done['results'])),
+        seen=sum('seen' in x for x in traces),matched=sum('match' in x for x in traces),
+        rejected=len(rejected),late=sum(x.get('seen',0)>x['unconfirmed'] for x in rejected),
+        missed=sum('seen' in x and 'match' not in x for x in rejected),
+        cached=sum(x.get('cached',False) for x in traces),
         dropped=sum(r['frames'][1]-r['frames0'][1] for r in done['results']))
     return {k:round(v,2) if isinstance(v,float) else v for k,v in result.items()}
 
@@ -165,21 +176,24 @@ def measure(label,n,directory,round_no,server):
                 raise RuntimeError([label,n,server.calls,server.phases])
             result=summarize(raw)
             print('QUALITY_ROW',json.dumps(result))
+            if result['rejected']:print('TRACE',json.dumps(server.phases['end']['traces']))
             return result
 
 def main():
     print(platform.platform(),platform.processor(),os.cpu_count(),psutil.virtual_memory().total)
     rows=[]
-    with http.server.ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
-        server.request_queue_size=64
+    class LocalServer(http.server.ThreadingHTTPServer):
+        request_queue_size=64
+    with LocalServer(('127.0.0.1',0),Fixture) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         for n in [1,10]:
             for i,order in enumerate(['AB','BA','AB','BA']):
                 for label in order:
                     row=measure(label,n,True,i+1,server)
                     rows.append(row)
-                    if row['upgrades']!=n or row['tabsLeft'] or row['storesLeft']:
-                        raise AssertionError(row)
+                    if row['upgrades']!=n:
+                        print('::warning::Incomplete quality selection',label,n,i+1,row['upgrades'])
+                    assert not row['tabsLeft'] and not row['storesLeft'],row
         for label in 'AB':
             row=measure(label,1,False,0,server)
             rows.append(row)
@@ -188,7 +202,9 @@ def main():
     for n in (1,10):
         for label in 'AB':
             group=[r for r in rows if r['label']==label and r['n']==n and r['directory']]
-            keys='start first last pss0 peak tail cpu0 cpu2s cpuAfter dropped'.split()
+            keys='start first last pss0 peak tail cpu0 cpu2s cpu4s cpuAfter dropped upgrades'.split()
             print('QUALITY_MEDIAN',label,n,json.dumps({k:round(stats.median(r[k] for r in group),2) for k in keys}))
     (OUT/'quality-summary.json').write_text(json.dumps(rows,indent=2))
+    incomplete=[(r['label'],r['round'],r['upgrades'],r['n']) for r in rows if r['directory'] and r['upgrades']!=r['n']]
+    assert not incomplete,('Quality selections failed',incomplete)
 if __name__=='__main__':main()

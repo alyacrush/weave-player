@@ -1,5 +1,19 @@
 'use strict';
 // The extension is temporary. Its only allowed network origin is the local fixture.
+const diagnostics = new Map();
+// No URLs or tokens in the log. Only timings for our loopback playlist.
+function mark(tab,step,event){
+ const trace=diagnostics.get(tab) || {};
+ trace[step]=Date.now();
+ if(event) {
+  trace.status=event.statusCode;
+  trace.cached=!!event.fromCache;
+ }
+ diagnostics.set(tab,trace);
+}
+browser.webRequest.onResponseStarted.addListener(e=>{
+ if(e.url.startsWith(originURL+'/api/channel/hls/'))mark(e.tabId,'seen',e);
+},{urls:['http://127.0.0.1/*'],types:['xmlhttprequest']});
 const clients = new Set(), ready = [], results = [], after = [], errors = [];
 let peakHelpers = 0, helpers = 0, created = 0;
 const note = e => errors.push(String(e).slice(0,200));
@@ -46,9 +60,9 @@ async function measure(){
  await waitFor(()=>ready.length===count);
  await observe('playing',{startup:Math.max(...ready.map(x=>x.ready))-start});
  const before=(await browser.tabs.query({})).map(t=>t.id);
- await delay(1700);
+ await delay(7100);
  await observe('baseline');
- await delay(1300);
+ await delay(1500);
  await observe('check');
  const t0=Date.now();
  for(const port of clients)port.postMessage('go');
@@ -56,13 +70,13 @@ async function measure(){
  const last=Math.max(...results.map(x=>x.done))-t0;
  const first=Math.min(...results.map(x=>x.done))-t0;
  await observe('done',{first,last,results,created,peakHelpers});
- await delay(1800);
+ await delay(Math.max(1800,4200-(Date.now()-t0)));
  await observe('steady');
  await delay(2000);
  for(const port of clients)port.postMessage('after');
  await waitFor(()=>after.length===count);
  const tabsLeft=(await browser.tabs.query({})).filter(t=>!before.includes(t.id)).length;
  const storesLeft=(await ids()).filter(s=>!initial.includes(s)).length;
- await observe('end',{tabsLeft,storesLeft,after});
+ await observe('end',{tabsLeft,storesLeft,after,traces:[...diagnostics.values()]});
 }
 measure().catch(e=>observe('error',{message:String(e).slice(0,1000)}));
