@@ -110,7 +110,11 @@ def prepare(work,label,n,directory,origin,mode='normal'):
     bridge=bridge.replace("p.startsWith('https://')","p.startsWith('http://')")
     # Measure per request. Never expose the URL, nonce, or token in the artifact.
     bridge=bridge.replace('confirmation.resolve(event.statusCode', "mark(nonce,'match',event); confirmation.resolve(event.statusCode")
-    bridge=bridge.replace('const result = results?.[0];', "mark(nonce,'body'); const result = results?.[0];")
+    # Only the guest request owns a nonce. The directory preflight also
+    # reads results[0] and must remain identical to the production code.
+    body=bridge.index('const result = results?.[0];',bridge.index('func: guestPlaylist'))
+    bridge=bridge[:body]+"mark(nonce,'body'); "+bridge[body:]
+    assert bridge.count("mark(nonce,'body')")==1
     bridge=bridge.replace('return proxied ? body', "mark(nonce,proxied?'confirmed':'unconfirmed'); return proxied ? body")
     if mode=='delayed':
         # Force Firefox's real response to be handled after the body arrives.
