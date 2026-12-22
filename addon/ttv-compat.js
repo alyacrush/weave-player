@@ -10,13 +10,21 @@
 
 	// Serialized by Firefox. Everything in MAIN is visible to Twitch and other
 	// page scripts. Never pass an account token, a real device ID or options here.
-	async function guestPlaylist(login, nonce, limit, page, directory = false, retryToken = true, remaining = 4500) {
-		const onPage = () => window === window.top &&
-			['https://www.twitch.tv', 'https://m.twitch.tv'].includes(location.origin) &&
-			location.origin + location.pathname === page &&
-			(!directory || (!document.querySelector('video, audio, [data-a-target="video-player"]') &&
-				!new URLSearchParams(location.search).has('weave-check')));
+	async function guestPlaylist(login, nonce, limit, page, directory = false, retryToken = true, remaining = 4500, temporary = false) {
+		const onPage = () => {
+			if (window !== window.top || !['https://www.twitch.tv', 'https://m.twitch.tv'].includes(location.origin) ||
+				(page !== location.href && page !== location.origin + location.pathname)) return false;
+			if (!directory) return true;
+			const params = new URLSearchParams(location.search);
+			return !document.querySelector('video, audio, [data-a-target="video-player"]') &&
+				!params.getAll('weave').includes('quality-check') && !params.has('weave-check') &&
+				!location.hash.startsWith('#weave-quality-');
+		};
 		if (!onPage()) return null;
+		// Only label our own hidden document. Never rename a user's Twitch tab.
+		if (temporary && document.hidden && location.href === page) {
+			document.title = 'Weave – Quality check';
+		}
 		const cancel = new AbortController();
 		const name = 'weave-stop-' + nonce;
 		const stop = () => cancel.abort();
@@ -115,8 +123,8 @@
 	const limit = 3;
 	const deadlineMs = 12000;
 	const idleMs = 5000;
-	const directoryUrl = 'https://www.twitch.tv/directory';
-	const helperAddress = directoryUrl + '?weave=0&weave-check=1';
+	// Reuse the navigation address across helpers. Guest requests keep their own nonces.
+	const helperAddress = 'https://www.twitch.tv/directory?weave=quality-check';
 	const sessions = new Map();
 	const waiting = [];
 	const directorySearches = new Map();
@@ -172,8 +180,8 @@
 	}
 
 	function owns(h, tab) {
-		return tab && !h.released && tab.cookieStoreId === h.store && !tab.active &&
-			(tab.hidden && tab.url === h.url || ((!tab.url || tab.url === 'about:blank') && !h.loaded));
+		return tab && tab.id === h.tab.id && !h.released && tab.cookieStoreId === h.store && !tab.active &&
+			(tab.hidden && tab.url === helperAddress || ((!tab.url || tab.url === 'about:blank') && !h.loaded));
 	}
 
 	async function provision(h, windowId) {
@@ -200,13 +208,13 @@
 		const updated = (tabId, change, current) => {
 			if (tabId !== id) return;
 			if (change.hidden === false || current.active ||
-				(change.url && change.url !== h.url && (h.loaded || change.url !== 'about:blank'))) {
+				(change.url && change.url !== helperAddress && (h.loaded || change.url !== 'about:blank'))) {
 				h.released = true;
 				h.unblock?.();
 				retire(h, 'released');
 			} else if (current.discarded || (h.loaded && change.status === 'loading')) {
 				retire(h, 'discarded');
-			} else if (current.url === h.url && change.status === 'complete') {
+			} else if (current.url === helperAddress && change.status === 'complete') {
 				h.loaded = true;
 				loaded.resolve();
 			}
@@ -224,7 +232,7 @@
 		if (!owns(h, blank) || !blank.hidden) throw Error();
 		signal.throwIfAborted();
 		h.unblock = limitTraffic(h);
-		await browser.tabs.update(id, {url: h.url, loadReplace: true});
+		await browser.tabs.update(id, {url: helperAddress, loadReplace: true});
 		await untilCancelled(signal, loaded.promise);
 		if (!owns(h, await browser.tabs.get(id))) throw Error();
 		signal.throwIfAborted();
@@ -279,7 +287,6 @@
 	function newHelper(job) {
 		const h = {
 			key: job.tab.cookieStoreId,
-			url: helperAddress + '#weave-quality-' + crypto.randomUUID(),
 			clients: new Set(), busy: new Set(), paths: new Map(),
 			stop: new AbortController(), gone: new AbortController()
 		};
@@ -313,11 +320,11 @@
 				throw error;
 			}
 			const tab = await browser.tabs.get(h.tab.id);
-			if (!owns(h, tab) || !tab.hidden || tab.url !== h.url) {
+			if (!owns(h, tab) || !tab.hidden || tab.url !== helperAddress) {
 				retire(h, 'released');
 				return null;
 			}
-			return await request(job, tab, directoryUrl, h);
+			return await request(job, tab, helperAddress, h);
 		} catch (error) {
 			if (h.stop.signal.reason === 'discarded' && !job.retried && !signal.aborted) {
 				job.retried = true;
@@ -340,7 +347,8 @@
 		const url = new URL(tab.url);
 		return url.origin === 'https://www.twitch.tv' &&
 			(url.pathname === '/directory' || url.pathname.startsWith('/directory/')) &&
-			!url.searchParams.has('weave-check') && !url.hash.startsWith('#weave-quality-');
+			!url.searchParams.getAll('weave').includes('quality-check') && !url.searchParams.has('weave-check') &&
+			!url.hash.startsWith('#weave-quality-');
 	}
 
 	function findDirectory(owner) {
@@ -446,7 +454,7 @@
 			// until the page call returns or its document is actually destroyed.
 			const results = await untilCancelled(gone.signal, browser.scripting.executeScript({
 				target, world: 'MAIN', func: guestPlaylist,
-				args: [job.login, nonce, maxLength, page, borrowed, !job.retried, remaining]
+				args: [job.login, nonce, maxLength, page, borrowed, !job.retried, remaining, !!h]
 			}));
 			fetching = false;
 			signal.throwIfAborted();

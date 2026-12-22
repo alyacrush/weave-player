@@ -16,7 +16,7 @@
   },
   "name": "Weave Player for Twitch",
   "short_name": "Weave",
-  "version": "2026.12.15.3",
+  "version": "2026.12.22.2",
   "description": "__MSG_M0001__",
   "icons": {
     "16": "manifest-small.svg",
@@ -63,7 +63,10 @@
       "exclude_matches": [
         "https://www.twitch.tv/popout/"
       ],
-      "exclude_globs": ["https://www.twitch.tv/*?weave=0&weave-check=1*"],
+      "exclude_globs": [
+        "https://www.twitch.tv/directory?weave=quality-check",
+        "https://www.twitch.tv/*?weave=0&weave-check=1*"
+      ],
       "js": [
         "common.js",
         "content.js"
@@ -75,7 +78,10 @@
       "matches": [
         "https://www.twitch.tv/*"
       ],
-      "exclude_globs": ["https://www.twitch.tv/*?weave=0&weave-check=1*"],
+      "exclude_globs": [
+        "https://www.twitch.tv/directory?weave=quality-check",
+        "https://www.twitch.tv/*?weave=0&weave-check=1*"
+      ],
       "js": [
         "autoclaim.js"
       ],

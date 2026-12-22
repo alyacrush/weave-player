@@ -267,7 +267,9 @@ function ИзменитьКнопку(пКнопка, пСостояние) {
 
 const м_Отладка = (() => {
 	const МАКС_ДЛИНА_СТРОКИ_ОТЧЕТА = 15e4;
+	let closePreview = null;
 	function ПоказатьСтраницу() {
+		closePreview?.();
 		try {
 			м_ПолноэкранныйРежим.Отключить();
 		} catch (_) {}
@@ -324,32 +326,67 @@ const м_Отладка = (() => {
 			ПоказатьФорму(оДокумент, 'отладка-сообщение', true);
 		});
 	}
-	function ПоказатьЛокальныйОтчет(сПричинаЗавершенияРаботы) {
-        const safeReport = WeaveDiagnostics.createReport(
-            ВЕРСИЯ_РАСШИРЕНИЯ,
-            navigator.userAgent,
-            сПричинаЗавершенияРаботы === 'ОТПРАВИТЬ ОТЗЫВ' ? 'feedback' : 'error'
-        );
-        ПоказатьСтраницу().then(doc => {
-            doc.body.textContent = '';
-            const title = doc.createElement('h2');
-            title.textContent = Текст('WeaveReportTitle');
-            const notice = doc.createElement('p');
-            notice.textContent = Текст('WeaveReportNotice');
-            const preview = doc.createElement('pre');
-            preview.textContent = JSON.stringify(safeReport, null, 2);
-            const download = doc.createElement('a');
-            download.textContent = Текст('WeaveReportDownload');
-            download.download = 'weave-diagnostic.json';
-            const url = URL.createObjectURL(new Blob([preview.textContent], {type: 'application/json'}));
-            download.href = url;
-            window.addEventListener('pagehide', () => URL.revokeObjectURL(url), {once: true});
-            const reload = doc.createElement('button');
-            reload.textContent = Текст('WeaveReportReload');
-            reload.addEventListener('click', () => window.location.reload());
-            doc.body.append(title, notice, preview, download, doc.createElement('hr'), reload);
-        });
-    }
+	function renderReport(doc, close) {
+		const report = WeaveDiagnostics.createReport(
+			ВЕРСИЯ_РАСШИРЕНИЯ, navigator.userAgent, close ? 'feedback' : 'error'
+		);
+		return WeaveDiagnostics.renderReport(doc, report, {
+			text: Текст, reload: () => window.location.reload(), close
+		});
+	}
+	function ПоказатьЛокальныйОтчет() {
+		ПоказатьСтраницу().then(doc => renderReport(doc));
+	}
+	// The manual preview must never enter the fatal error path or detach the video.
+	function ОткрытьДиагностику() {
+		if (closePreview || г_лРаботаЗавершена) return;
+		const dialog = document.createElement('dialog');
+		const frame = document.createElement('iframe');
+		dialog.className = 'weave-diagnostics';
+		frame.title = Текст('WeaveReportTitle');
+		dialog.setAttribute('aria-label', frame.title);
+		let cleanup;
+		function close() {
+			if (closePreview !== close) return;
+			closePreview = null;
+			window.removeEventListener('pagehide', close);
+			cleanup?.();
+			if (dialog.open) dialog.close();
+			dialog.remove();
+		}
+		closePreview = close;
+		dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+		dialog.addEventListener('close', close);
+		dialog.addEventListener('click', event => {
+			if (event.target === dialog) close();
+		});
+		for (const type of ['keyup', 'keydown', 'wheel']) {
+			dialog.addEventListener(type, event => event.stopPropagation());
+		}
+		window.addEventListener('pagehide', close, {once: true});
+		frame.addEventListener('load', () => {
+			if (closePreview !== close) return;
+			try {
+				const doc = frame.contentDocument;
+				doc.documentElement.classList.add('weave-preview');
+				м_i18n.TranslateDocument(doc);
+				cleanup = renderReport(doc, close);
+			} catch (error) {
+				close();
+				console.warn('Weave could not display diagnostics', error);
+			}
+		}, {once: true});
+		frame.addEventListener('error', close, {once: true});
+		try {
+			frame.src = 'report.html';
+			dialog.append(frame);
+			document.body.append(dialog);
+			dialog.showModal();
+		} catch (error) {
+			close();
+			console.warn('Weave could not open diagnostics', error);
+		}
+	}
 	function ЗавершитьРаботуИПоказатьСообщение(сКодСообщения, сКодСсылки, сАдресСсылки) {
 		if (!г_лРаботаЗавершена) {
 			console.error(сКодСообщения);
@@ -370,23 +407,18 @@ const м_Отладка = (() => {
 				г_моОчередь.ПоказатьСостояние();
 			} catch (_) {}
 			ЗавершитьРаботу(false);
-			ПоказатьЛокальныйОтчет(сПричинаЗавершенияРаботы);
+			ПоказатьЛокальныйОтчет();
 		}
 		throw void 0;
 	}
 	function ПойманоИсключение(пИсключение) {
 		ЗавершитьРаботуИОтправитьОтчет(ПеревестиИсключениеВСтроку(пИсключение));
 	}
-	function ЗавершитьРаботуИОтправитьОтзыв() {
-		try {
-			ЗавершитьРаботуИОтправитьОтчет('ОТПРАВИТЬ ОТЗЫВ');
-		} catch (_) {}
-	}
 	return {
 		ПойманоИсключение,
 		ЗавершитьРаботуИПоказатьСообщение,
 		ЗавершитьРаботуИОтправитьОтчет,
-		ЗавершитьРаботуИОтправитьОтзыв
+		ОткрытьДиагностику
 	};
 })();
 
@@ -1470,7 +1502,7 @@ const м_Меню = (() => {
 			event.preventDefault(); event.stopPropagation(); showPanel(event.target.closest('[data-weave-panel-target]').dataset.weavePanelTarget, true);
 		} else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
 			const panel = panels.find(panel => panel.dataset.weaveMenuPanel === activePanel);
-			const items = [...panel.querySelectorAll('.меню-пункт:not([tabindex="-1"])')];
+			const items = [...panel.querySelectorAll('.меню-пункт:not([hidden]):not([tabindex="-1"])')];
 			const current = items.indexOf(event.target.closest('.меню-пункт'));
 			if (!items.length) return;
 			event.preventDefault(); event.stopPropagation();
@@ -1494,7 +1526,9 @@ const м_Меню = (() => {
 		const чОтступ = 6;
 		const чШирина = элМеню.offsetWidth;
 		const чВысота = элМеню.offsetHeight;
-		элМеню.style.left = Math.max(чЛево, Math.min(оТочкаМеню.x + чОтступ, чПраво - чШирина)) + 'px';
+		// Keep the command column anchored when favorite columns grow to its left.
+		const extra = parseFloat(элМеню.style.getPropertyValue('--weave-channel-extra-width')) || 0;
+		элМеню.style.left = Math.max(чЛево, Math.min(оТочкаМеню.x + чОтступ - extra, чПраво - чШирина)) + 'px';
 		const чПодКурсором = оТочкаМеню.y + чОтступ;
 		const чY = чПодКурсором + чВысота <= чНиз ? чПодКурсором : оТочкаМеню.y - чОтступ - чВысота;
 		элМеню.style.top = Math.max(чВерх, Math.min(чY, чНиз - чВысота)) + 'px';
@@ -2027,161 +2061,12 @@ const м_Шкала = (() => {
 	};
 })();
 
-const м_Новости = (() => {
-	const ПОКАЗАТЬ_ОДИН_РАЗ = '2000.1.1';
-	const ПОКАЗЫВАТЬ_ВСЕГДА = '2000.2.2';
-	const ПОЛНАЯ_СПРАВКА = '2000.3.3';
-	const ДЛЯ_ПЛАНШЕТА = '2000.4.4';
-	const _мНовости = [ [ '2026.6.21', 'J1010', 'F1079' ], [ '2026.6.21', 'F1500', 'F1573', 'F1515' ], [ '2026.6.21', 'J1513', 'F1080' ], [ '2025.5.28', 'J1010', 'F1078' ], [ '2024.7.3', 'J1010', 'F1076' ], [ '2024.6.14', 'J1010', 'F1077' ], [ '2024.6.5', 'J1010', 'F1074' ], [ '2024.5.31', 'F1072', 'F1073' ], [ '2021.12.17', 'J1066', 'F1070', 'F1514' ], [ '2021.12.17', 'J1010', 'F1069' ], [ '2021.3.7', 'J1010', 'F1584' ], [ '2020.10.30', 'J1066', 'F1067' ], [ '2020.10.5', 'J1010', 'F1065' ], [ '2019.10.9', 'J1010', 'F1064' ], [ '2019.3.17', 'J1010', 'F1063' ], [ '2018.10.28', 'J1010', 'F1062' ], [ '2018.8.17', 'J1010', 'F1060' ], [ '2018.7.30', 'J1010', 'F1059' ], [ '2018.6.27', 'J1010', 'F1058' ], [ '2018.6.12', 'J1010', 'F1057' ], [ '2018.5.18', 'J1010', 'F1049' ], [ '2018.4.6', 'J1010', 'F1047' ], [ '2018.3.5', 'J1041', 'F1042' ], [ '2018.2.17', 'J1010', 'F1044' ], [ '2018.1.7', 'J1010', 'F1043' ], [ '2017.11.8', 'J1039', 'F1040' ], [ '2017.11.6', 'J1010', 'F1037' ], [ '2017.10.22', 'J1010', 'F1023' ], [ '2017.10.14', 'J1010', 'F1020' ], [ '2017.9.11', 'J1010', 'F1018' ], [ '2017.8.8', 'J1035', 'F1017' ], [ '2017.6.23', 'J1010', 'F1014' ], [ '2017.5.29', 'J1010', 'F1013' ], [ '2017.3.31', 'J1031', 'F1012' ], [ '2017.2.26', 'J1030', 'F1011' ], [ ПОЛНАЯ_СПРАВКА, 'F1500', 'F1503', 'F1502', 'F1509', 'F1573', 'F1515', 'F1584', 'F1574', 'F1504', 'F1507', 'F1516', 'F1511', 'F1514' ], [ ПОЛНАЯ_СПРАВКА, 'J1513', 'F1570', 'F1581', 'F1517', 'F1506', 'F1510' ], [ ПОКАЗАТЬ_ОДИН_РАЗ, 'F1500', 'F1501' ], [ ДЛЯ_ПЛАНШЕТА, 'J1055', 'F1056' ], [ ПОКАЗЫВАТЬ_ВСЕГДА, 'J1003', 'F1000' ] ];
-	function задатьАдресДляПеревода(ссылка, переводимыйТекст) {
-		Проверить(ЭтоНепустаяСтрока(переводимыйТекст));
-		ссылка.href = `https://translate.google.com/?op=translate&sl=en&text=${encodeURIComponent(переводимыйТекст.trim())}`;
-	}
-	function добавитьСсылкуДляПеревода(добавитьВ, переводимыйТекст) {
-		if (Текст('M0010') !== 'ru') {
-			const ссылка = добавитьВ.appendChild(document.createElement('a'));
-			ссылка.className = 'новость-перевести js-непереведено';
-			ссылка.target = '_blank';
-			ссылка.rel = 'noopener noreferrer';
-			ссылка.title = Текст('J0148');
-			задатьАдресДляПеревода(ссылка, переводимыйТекст);
-		}
-	}
-	function ПеревестиВерсиюВМиллисекунды(сВерсия) {
-		const мчЧасти = /^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$/.exec(сВерсия);
-		мчЧасти[1] |= 0;
-		мчЧасти[2] |= 0;
-		мчЧасти[3] |= 0;
-		мчЧасти[4] |= 0;
-		return Date.UTC(мчЧасти[1], мчЧасти[2] - 1, мчЧасти[3], 0, 0, 0, мчЧасти[4]);
-	}
-	function ЕстьНовостиСВерсиейСтарше(сВерсия) {
-		const чВерсия = ПеревестиВерсиюВМиллисекунды(сВерсия);
-		return _мНовости.some(мНовость => ПеревестиВерсиюВМиллисекунды(мНовость[0]) > чВерсия);
-	}
-	function ДобавитьНовости(чДобавитьВерсииСтарше, сДобавитьВерсиюСправки) {
-		Проверить(typeof чДобавитьВерсииСтарше == 'number' && чДобавитьВерсииСтарше >= 0);
-		Проверить(сДобавитьВерсиюСправки === '' || сДобавитьВерсиюСправки.startsWith('2000'));
-		Проверить(Number.isFinite(чДобавитьВерсииСтарше) || сДобавитьВерсиюСправки !== '');
-		const элДобавитьВ = Узел('текстновостей');
-		элДобавитьВ.textContent = '';
-		for (let мНовость of _мНовости) {
-			const сВерсия = мНовость[0];
-			if (сВерсия.startsWith('2000')) {
-				if (сВерсия === сДобавитьВерсиюСправки || сВерсия === ПОКАЗЫВАТЬ_ВСЕГДА || сВерсия === ДЛЯ_ПЛАНШЕТА && этоМобильноеУстройство()) {
-					ДобавитьНовость(элДобавитьВ, мНовость, 0);
-				}
-			} else {
-				const чВерсия = ПеревестиВерсиюВМиллисекунды(сВерсия);
-				if (чВерсия > чДобавитьВерсииСтарше) {
-					ДобавитьНовость(элДобавитьВ, мНовость, чВерсия);
-				}
-			}
-		}
-		элДобавитьВ.addEventListener('mousedown', обработатьПереводНовости);
-		м_Окно.настроитьИндикаторПрокрутки(элДобавитьВ);
-	}
-	function ДобавитьНовость(элДобавитьВ, мНовость, чДатаНовости) {
-		if (элДобавитьВ.firstElementChild) {
-			элДобавитьВ.appendChild(document.createElement('hr'));
-		}
-		const узЗаголовок = document.createElement('h4');
-		if (чДатаНовости === 0) {
-			узЗаголовок.textContent = Текст(мНовость[1]);
-		} else {
-			узЗаголовок.textContent = `${м_i18n.ФорматироватьДату(чДатаНовости)} · ${Текст(мНовость[1])}`;
-		}
-		добавитьСсылкуДляПеревода(узЗаголовок, '...');
-		элДобавитьВ.appendChild(узЗаголовок);
-		for (let ы = 2; ы < мНовость.length; ++ы) {
-			м_i18n.InsertAdjacentHtmlMessage(элДобавитьВ, 'beforeend', мНовость[ы]);
-		}
-	}
-	function ОткрытьОкно(лПодтвердитьПрочтение) {
-		if (лПодтвердитьПрочтение) {
-			м_i18n.InsertAdjacentHtmlMessage('закрытьновости', 'content', 'F0619').title = Текст('A0620');
-			ПоказатьЭлемент('отложитьновости', true);
-		} else {
-			м_i18n.InsertAdjacentHtmlMessage('закрытьновости', 'content', 'F0663').title = '';
-			ПоказатьЭлемент('отложитьновости', false);
-		}
-		м_События.ДобавитьОбработчик('управление-левыйщелчок', ОбработатьЛевыйЩелчок);
-		м_Окно.открыть('новости');
-	}
-	function ОбработатьЛевыйЩелчок(оСобытие) {
-		if (оСобытие.сПозывной === 'закрытьновости' && ЭлементПоказан('отложитьновости')) {
-			ПоказатьЭлемент('открытьновости', false);
-			м_Настройки.Изменить('сПредыдущаяВерсия', ВЕРСИЯ_РАСШИРЕНИЯ);
-		}
-	}
-	const обработатьПереводНовости = создатьОбработчикСобытийЭлемента(({target}) => {
-		if (!target.classList.contains('js-непереведено')) {
-			return;
-		}
-		target.classList.remove('js-непереведено');
-		let переводимыйТекст = '';
-		for (let блок = target.parentElement; блок && блок.nodeName !== 'HR'; блок = блок.nextElementSibling) {
-			if (блок.nodeName === 'OL' || блок.nodeName === 'UL') {
-				for (const пункт of блок.children) {
-					переводимыйТекст += ` • ${пункт.innerText}\n`;
-				}
-				переводимыйТекст += '\n';
-			} else {
-				Проверить('innerText' in блок);
-				переводимыйТекст += `${блок.innerText}\n\n`;
-			}
-		}
-		задатьАдресДляПеревода(target, переводимыйТекст);
-	});
-	function ОткрытьСправку() {
-		ДобавитьНовости(Infinity, ПОЛНАЯ_СПРАВКА);
-		ОткрытьОкно(false);
-	}
-	function ОткрытьНовости() {
-		const {пТекущее: сПредыдущаяВерсия, пНачальное: сНачальнаяВерсия} = м_Настройки.ПолучитьПараметрыНастройки('сПредыдущаяВерсия');
-		if (сПредыдущаяВерсия === сНачальнаяВерсия) {
-			ДобавитьНовости(Infinity, ПОКАЗАТЬ_ОДИН_РАЗ);
-			ОткрытьОкно(false);
-			ПоказатьЭлемент('открытьновости', false);
-			м_Настройки.Изменить('сПредыдущаяВерсия', ВЕРСИЯ_РАСШИРЕНИЯ);
-		} else if (сПредыдущаяВерсия !== ВЕРСИЯ_РАСШИРЕНИЯ) {
-			ДобавитьНовости(ПеревестиВерсиюВМиллисекунды(сПредыдущаяВерсия), '');
-			ОткрытьОкно(true);
-			Узел('открытьновости').classList.remove('непрочитано');
-		} else {
-			ДобавитьНовости(0, '');
-			ОткрытьОкно(false);
-		}
-	}
-	function уведомитьОНеобходимостиОбновитьРасширение(результатПроверки) {
-		const текст = м_i18n.InsertAdjacentHtmlMessage('расширениеустарело-текст', 'afterbegin', результатПроверки === -1 ? 'F0680' : 'F0668');
-		добавитьСсылкуДляПеревода(текст, текст.textContent);
-		м_Окно.открыть('расширениеустарело');
-		м_События.ДобавитьОбработчик('окно-закрыто-расширениеустарело', () => {
-			м_Настройки.Изменить('чПроверкаВерсии', -Date.now());
-		});
-	}
-	function проверитьПоддержкуТекущейВерсииРасширения() {
-        // No upstream version requests: this fork has an independent release cycle.
-    }
-	function Запустить() {
-		const {пТекущее: сПредыдущаяВерсия, пНачальное: сНачальнаяВерсия} = м_Настройки.ПолучитьПараметрыНастройки('сПредыдущаяВерсия');
-		if (сПредыдущаяВерсия !== ВЕРСИЯ_РАСШИРЕНИЯ) {
-			м_Журнал.Окак(`[Новости] Версия расширения изменилась с ${сПредыдущаяВерсия} на ${ВЕРСИЯ_РАСШИРЕНИЯ}`);
-			if (сПредыдущаяВерсия === сНачальнаяВерсия || ЕстьНовостиСВерсиейСтарше(сПредыдущаяВерсия)) {
-				ПоказатьЭлемент('открытьновости', true).classList.add('непрочитано');
-			} else {
-				м_Настройки.Изменить('сПредыдущаяВерсия', ВЕРСИЯ_РАСШИРЕНИЯ);
-			}
-		}
-		проверитьПоддержкуТекущейВерсииРасширения();
-	}
-	return {
-		Запустить,
-		ОткрытьНовости,
-		ОткрытьСправку
-	};
-})();
+const м_Новости = WeaveGuide.create({
+	text: Текст,
+	settings: м_Настройки,
+	version: ВЕРСИЯ_РАСШИРЕНИЯ,
+	open: м_Окно.открыть
+});
 
 const м_Управление = (() => {
 	const ПЕРЕМАТЫВАТЬ_СТРЕЛКАМИ_НА = 5;
@@ -2442,8 +2327,8 @@ const м_Управление = (() => {
 			м_Новости.ОткрытьСправку();
 			break;
 
-		  case 'отправитьотзыв':
-			м_Отладка.ЗавершитьРаботуИОтправитьОтзыв();
+		  case 'weave-diagnostics':
+			м_Отладка.ОткрытьДиагностику();
 			break;
 
 		  case 'экспортнастроек':
@@ -2490,6 +2375,7 @@ const м_Управление = (() => {
 		}
 	});
 	const ОбработатьНажатиеИОтпусканиеКлавы = ДобавитьОбработчикИсключений(оСобытие => {
+		if (оСобытие.target.id === 'weave-channel-columns' && оСобытие.key !== 'Escape') return;
 		if ((оСобытие.key === 'Enter' || оСобытие.key === ' ') &&
 			оСобытие.target.closest?.('.weave-ttv-details, #weave-ttv')) return;
 		const SHIFT_KEY = 1 << 16;

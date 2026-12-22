@@ -128,7 +128,7 @@ async function checkSettingsEditor(page) {
   await page.goto('https://weave.test/player.html?channel=alice');
   await page.addStyleTag({content:fs.readFileSync('addon/common.css','utf8')+'\n'+fs.readFileSync('addon/player.css','utf8')});
   await page.evaluate(catalog=>{
-   window.Test={records:Array.from({length:30},(_,i)=>({login:i===0?'alice':'channel'+i,name:i===0?'Alice':'Channel '+i,views:30-i,favorite:false,avatar:''})),settings:{showFrequentChannels:true},events:{},requests:[],repositions:0,statusRequests:0};
+   window.Test={records:Array.from({length:30},(_,i)=>({login:i===0?'alice':'channel'+i,name:i===0?'Alice':'Channel '+i,views:30-i,favorite:false,avatar:''})),settings:{showFrequentChannels:true,frequentChannelColumns:2},events:{},requests:[],repositions:0,statusRequests:0};
    window.chrome={runtime:{getURL:path=>'https://weave.test/'+path,sendMessage:(message,reply)=>{
     Test.requests.push(message);
     if(message.type==='weave-channel-status'){Test.statusRequests++;setTimeout(()=>reply({statuses:Object.fromEntries(message.logins.map((login,i)=>[login,{state:i%2?'offline':'live',expiresAt:Date.now()+180000}]))}),20);return;}
@@ -159,7 +159,7 @@ async function checkSettingsEditor(page) {
   await page.waitForFunction(()=>Test.requests.some(r=>r.action==='view'));
   assert.equal(await page.evaluate(()=>Test.requests.filter(r=>r.action==='view').length),1);
   assert.equal(await page.evaluate(()=>Test.statusRequests),0,'closed menu must not check status');
-  for(const size of [{width:1280,height:900},{width:700,height:500},{width:400,height:320}]) {
+  for(const size of [{width:1280,height:900},{width:700,height:500},{width:400,height:320},{width:320,height:320}]) {
    await page.setViewportSize(size);
    await page.evaluate(()=>document.body.classList.toggle('ужатьглавноеменю',innerHeight<700));
    await page.evaluate(()=>document.getElementById('глаз').dispatchEvent(new MouseEvent('contextmenu',{button:2,clientX:innerWidth-12,clientY:innerHeight-12,cancelable:true})));
@@ -167,17 +167,26 @@ async function checkSettingsEditor(page) {
    const result=await page.evaluate(()=>{
     const menu=document.getElementById('главноеменю'),rail=document.getElementById('weave-channel-rail'),rect=menu.getBoundingClientRect(),rows=[...document.querySelectorAll('.weave-channel-row')];
     const main=document.getElementById('weave-menu-main'),actions=[...main.querySelectorAll('.меню-пункт')];
-    return {iconCounts:actions.map(node=>node.querySelectorAll('.меню-значок').length),labelCounts:actions.map(node=>node.querySelectorAll('.меню-текст').length),heights:actions.map(node=>node.getBoundingClientRect().height),labels:actions.map(node=>{const rect=node.querySelector('.меню-текст').getBoundingClientRect();const row=node.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,rowTop:row.top,rowBottom:row.bottom}}),help:document.querySelector('#открытьсправку .меню-клавиши').getBoundingClientRect().toJSON(),scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,count:rows.length,expected:Math.min(30,Math.floor(rail.clientHeight/parseFloat(getComputedStyle(rail).getPropertyValue('--weave-channel-row-size')))),railBottom:rail.getBoundingClientRect().bottom,lastBottom:rows.at(-1)?.getBoundingClientRect().bottom};
+    const rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const rowSize=rem*parseFloat(getComputedStyle(rail).getPropertyValue('--weave-channel-row-size'));
+    const placements=rows.map(node=>{const {left,top,right,bottom}=node.getBoundingClientRect();return {left,top,right,bottom}});
+    return {iconCounts:actions.map(node=>node.querySelectorAll('.меню-значок').length),labelCounts:actions.map(node=>node.querySelectorAll('.меню-текст').length),heights:actions.map(node=>node.getBoundingClientRect().height),labels:actions.map(node=>{const rect=node.querySelector('.меню-текст').getBoundingClientRect();const row=node.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,rowTop:row.top,rowBottom:row.bottom}}),help:document.querySelector('#открытьсправку .меню-клавиши').getBoundingClientRect().toJSON(),scrollWidth:menu.scrollWidth,clientWidth:menu.clientWidth,fonts:[...document.querySelectorAll('#weave-channel-clips,#weave-pin-channel,#адресзаписи')].map(node=>getComputedStyle(node).font),left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,placements,maxRows:Math.floor(rail.getBoundingClientRect().height/rowSize),rail:rail.getBoundingClientRect().toJSON()};
    });
    assert.ok(result.scrollWidth<=result.clientWidth+1,JSON.stringify(result));
    assert.equal(result.heights.length,9);assert.ok(result.iconCounts.every(count=>count===1));assert.ok(result.labelCounts.every(count=>count===1));assert.ok(Math.max(...result.heights)-Math.min(...result.heights)<=.5,JSON.stringify({heights:result.heights}));
    for(const label of result.labels)assert.ok(label.top>=label.rowTop&&label.bottom<=label.rowBottom,'text must fit its own row');
    assert.ok(result.help.width>10&&result.help.height<25,'F1 must remain on one line');
-   if(size.height>400){assert.ok(result.bottom-result.top<=336,'menu should be about 12% smaller');assert.ok(result.right-result.left>=315&&result.right-result.left<=318,'default width should be about 317px');}
+   if(size.height>400){assert.ok(result.bottom-result.top<=336,'menu should be about 12% smaller');assert.ok(Math.abs(result.right-result.left-366)<1,'two columns should add one avatar track to the original width');}
    assert.equal(new Set(result.fonts).size,1,'menu actions must share the same font');
-   assert.ok(result.count>0);assert.equal(result.count,result.expected);
+   const columns=size.width===320?1:2;
+   assert.ok(result.maxRows>0);assert.equal(result.placements.length,columns*result.maxRows);
    assert.ok(result.left>=-1&&result.top>=-1&&result.right<=result.width+1&&result.bottom<=result.height+1,JSON.stringify(result));
-   assert.ok(result.lastBottom<=result.railBottom+1);
+   for(const [index, cell] of result.placements.entries()) {
+    assert.ok(cell.bottom<=result.rail.bottom+1&&cell.left>=result.rail.left-1&&cell.right<=result.rail.right+1);
+    if(index%result.maxRows)assert.ok(cell.top>result.placements[index-1].top&&cell.left===result.placements[index-1].left);
+    else if(index)assert.ok(cell.left<result.placements[index-1].left&&cell.top===result.placements[0].top);
+   }
+   assert.ok(result.rail.right-result.placements[0].right<4,'first column must be adjacent to the text');
   }
   await page.setViewportSize({width:1280,height:900});
   await page.evaluate(()=>document.body.classList.remove('ужатьглавноеменю'));
@@ -185,6 +194,25 @@ async function checkSettingsEditor(page) {
   await page.waitForTimeout(100);
   await page.waitForFunction(()=>document.querySelector('.weave-channel-status[data-state=live]'));
   assert.ok(await page.locator('.weave-channel-status[data-state=offline]').count());
+  for (const columns of [1, 4]) {
+   await page.evaluate(columns=>{
+    const select=document.getElementById('weave-channel-columns');
+    select.value=String(columns);select.dispatchEvent(new Event('change'));
+   }, columns);
+   assert.equal(await page.evaluate(()=>Test.settings.frequentChannelColumns),columns);
+   const grid=await page.locator('#weave-channel-list').evaluate(list=>{
+    const cells=[...list.children].map(node=>node.getBoundingClientRect());
+    const menu=list.closest('#главноеменю');
+    return {columns:new Set(cells.map(cell=>cell.left)).size,textLeft:menu.querySelector('.weave-menu-items').getBoundingClientRect().left,firstLeft:cells[0].left,lastLeft:cells.at(-1).left};
+   });
+   assert.equal(grid.columns,columns);
+   if(columns===1)await page.evaluate(left=>{Test.textLeft=left},grid.textLeft);
+   else {
+    assert.ok(grid.lastLeft<grid.firstLeft);
+    assert.ok(Math.abs(grid.textLeft-await page.evaluate(()=>Test.textLeft))<1,'extra avatar columns expand to the left of the command column');
+   }
+  }
+  await page.waitForFunction(()=>!document.querySelector('.weave-channel-status[data-state=unknown]'));
   const statusBefore=await page.evaluate(()=>Test.statusRequests);
   for(let i=0;i<3;i++) {
    await page.evaluate(()=>Test.events['окно-закрыто-главноеменю'].forEach(fn=>fn()));
@@ -250,6 +278,7 @@ async function checkSettingsEditor(page) {
   assert.equal(await favourite.getAttribute('target'),'_top');
   await page.evaluate(()=>{const toggle=document.getElementById('weave-show-channels');toggle.checked=false;toggle.dispatchEvent(new Event('change'))});
   assert.equal(await page.locator('#weave-channel-rail').isVisible(),false);
+  assert.equal(await page.locator('#weave-channel-columns').isDisabled(),true);
   assert.equal(await page.evaluate(()=>Test.records.length),30);
   await checkSettingsEditor(page);
   assert.deepEqual(errors,[]);

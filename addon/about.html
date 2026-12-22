@@ -2,19 +2,39 @@
 <html dir="ltr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="WeaveAboutTitle"></title>
   <link rel="icon" type="image/png" href="manifest.png">
+  <link rel="stylesheet" href="about.css">
   <script src="common.js" defer></script>
   <script src="about.js" defer></script>
 </head>
 <body>
-  <img src="manifest.png" alt="" width="80" height="80">
-  <h1>Weave Player for Twitch</h1>
-  <p data-i18n="WeaveAboutProject"></p>
-  <p data-i18n="WeaveAboutCredits"></p>
-  <p><a href="LICENSE" data-i18n="WeaveAboutLicense"></a></p>
-  <h2 data-i18n="WeaveAboutPrivacy"></h2>
-  <p data-i18n="WeaveAboutData"></p>
+  <main>
+    <header>
+      <img src="manifest.png" alt="" width="68" height="68">
+      <div>
+        <h1>Weave Player for Twitch</h1>
+        <p class="version"><span data-i18n="WeaveAboutVersion"></span> <span id="weave-version"></span></p>
+      </div>
+    </header>
+    <p data-i18n="WeaveAboutProject"></p>
+    <p data-i18n="WeaveAboutCredits"></p>
+    <section>
+      <h2>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5Z"/>
+          <path d="m8 12 2.5 2.5L16 9"/>
+        </svg>
+        <span data-i18n="WeaveAboutPrivacy"></span>
+      </h2>
+      <p data-i18n="WeaveAboutData"></p>
+      <p data-i18n="WeaveAboutNetwork"></p>
+    </section>
+    <footer>
+      <a href="https://addons.mozilla.org/firefox/addon/weave-player-for-twitch/privacy/" target="_blank" rel="noopener noreferrer" data-i18n="F0706"></a>
+      <a href="LICENSE" data-i18n="WeaveAboutLicense"></a>
+    </footer>
+  </main>
 </body>
 </html>

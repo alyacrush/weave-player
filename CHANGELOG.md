@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026.12.22.2
+
+Changes since 2026.12.15.3
+
+- Choose one to four channel columns in **Extra features**. The default is two. The menu shows only full rows and hides empty columns.
+- Each menu command has its own icon. The menu keeps your theme and opacity.
+- Press **F1** to browse five help topics. **What’s new** now covers only Weave releases.
+- Find the installed version, privacy details and credits on the redesigned **About Weave** page.
+- Open **Diagnostics** without interrupting playback. Close the local report with **Esc** or the close button. Playback errors still open the recovery screen.
+- Temporary quality checks use one Twitch directory address, labeled **Weave – Quality check**. Firefox can still record visits. Existing history and tabs you opened yourself stay unchanged.
+
 ## 2026.12.15.3
 
 Changes since 2026.12.11.5

@@ -1,0 +1,134 @@
+/* Help and release notes inherit the same .окно color and opacity as the menu. */
+.weave-guide {
+  --line: rgba(var(--сЦветЗаголовка), .24);
+  --emphasis: rgb(var(--сЦветВыделения));
+  --muted: rgb(var(--сЦветЗаголовка));
+  right: 0;
+  bottom: 2.125rem;
+  display: flex;
+  flex-direction: column;
+  width: min(31rem, calc(100% - .5rem));
+  max-height: calc(100% - 4.75rem);
+  margin: .25rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  font: 400 .875rem/1.5 system-ui, sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+.weave-guide-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: .65rem;
+  padding: .65rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.weave-guide-head svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--emphasis);
+  pointer-events: none;
+}
+.weave-guide-head h2 { flex: 1; margin: 0; font-size: 1.12rem; line-height: 1.2; }
+.weave-guide-head kbd {
+  color: var(--muted);
+  border: 1px solid var(--line);
+  padding: 0 .4em;
+  font: 500 .8rem/1.45 system-ui, sans-serif;
+  border-radius: .25rem;
+}
+#закрытьновости {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  padding: 0;
+  margin-right: -.375rem;
+  color: var(--muted);
+  border-radius: .25rem;
+  cursor: pointer;
+  background: none;
+}
+#закрытьновости svg { color: inherit; }
+#закрытьновости:hover { background: var(--line); }
+#текстновостей {
+  padding: 0 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+.weave-guide :is(summary, button, [tabindex]):focus-visible {
+  outline: 2px solid var(--emphasis);
+  outline-offset: -2px;
+}
+.weave-guide :is(details, section) + :is(details, section) { border-top: 1px solid var(--line); }
+.weave-guide summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  cursor: pointer;
+  padding: .825rem .125rem;
+  font-weight: 650;
+}
+.weave-guide summary::-webkit-details-marker { display: none; }
+.weave-guide summary::after {
+  content: '';
+  border: solid currentColor;
+  border-width: 0 .12rem .12rem 0;
+  width: .43rem;
+  height: .43rem;
+  flex: none;
+  margin: 0 .3rem;
+  transform: rotate(-45deg);
+}
+.weave-guide details[open] summary::after { transform: rotate(45deg); }
+.weave-guide summary:hover { color: var(--emphasis); }
+.weave-guide details p { margin: 0 .125rem .625rem; }
+.weave-guide details p:last-child { margin-bottom: 1rem; }
+.weave-guide section { padding: .875rem .125rem; }
+.weave-guide section h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  font-size: 1rem;
+  margin: 0;
+}
+.weave-guide time { font-size: .8125rem; color: var(--muted); font-weight: 500; }
+.weave-guide ul { margin: .5rem 0 0; padding-left: 1.25rem; }
+.weave-guide li + li { margin-top: .375rem; }
+.weave-guide li::marker { color: var(--emphasis); }
+@media (max-height: 330px) {
+  .weave-guide { max-height: calc(100% - 2.75rem); }
+  .weave-guide-head { padding-block: .25rem; }
+}
+
+/* The report lives in a separate document. A manual preview leaves the stream running. */
+dialog.weave-diagnostics {
+  padding: 0;
+  width: min(30rem, calc(100vw - 1.5rem));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  border: 1px solid #3b3d45;
+  border-radius: 10px;
+  background: #232428;
+}
+dialog.weave-diagnostics::backdrop { background: rgb(0 0 0 / .48); }
+.weave-diagnostics iframe {
+  width: 100%;
+  height: min(24rem, calc(100dvh - 1.5rem));
+  display: block;
+  border: none;
+}
+@media (max-width: 410px) {
+  .weave-diagnostics iframe { height: min(30rem, calc(100dvh - 1.5rem)); }
+}

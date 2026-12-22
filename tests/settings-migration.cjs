@@ -24,6 +24,7 @@ function profile(initial) {
   assert.equal(p.settings.Получить('сЦветФона'),'#263341');assert.equal(p.settings.Получить('чПрозрачность'),37);
   assert.equal(p.settings.Получить('menuLinkFollowing'),2);assert.equal(p.settings.Получить('menuLinkCategories'),0);
   assert.equal(p.settings.Получить('menuLinkAllChannels'),1);assert.equal(p.settings.Получить('menuLinkMyClips'),1);
+  assert.equal(p.settings.Получить('frequentChannelColumns'),2);
   assert.deepEqual(p.data.weaveChannelHistory,history);assert.deepEqual(p.data.futurePreference,{keep:true});
   if(version===999)assert.equal(p.data.чВерсияНастроек,999);
   assert.equal(p.settings.Получить('ttvLolPro'),false);
@@ -31,19 +32,22 @@ function profile(initial) {
   p.settings.Изменить('ttvUseDirectory',true);
   p.settings.Изменить('ttvLolPro',true);
   p.settings.Изменить('сНазваниеВарианта','480p');
+  p.settings.Изменить('frequentChannelColumns',4);
   p.settings.Изменить('menuLinkMyClips',2);p.settings.СохранитьИзменения();
   const reopened=profile(p.data);await reopened.settings.Восстановить();
   assert.equal(reopened.settings.Получить('menuLinkMyClips'),2);
   assert.equal(reopened.settings.Получить('ttvLolPro'),true);
   assert.equal(reopened.settings.Получить('ttvUseDirectory'),true);
   assert.equal(reopened.settings.Получить('сНазваниеВарианта'),'480p');
+  assert.equal(reopened.settings.Получить('frequentChannelColumns'),4);
  }
  const fresh=profile({});await fresh.settings.Восстановить();assert.equal(fresh.settings.Получить('menuLinkCategories'),2);assert.equal(fresh.settings.Получить('menuLinkAllChannels'),1);
  assert.equal(fresh.settings.Получить('сНазваниеВарианта'),'CoolCmd');
  const customized=profile({чВерсияНастроек:2,menuLinkAllChannels:2,menuLinkCategories:1});await customized.settings.Восстановить();assert.equal(customized.settings.Получить('menuLinkAllChannels'),2);assert.equal(customized.settings.Получить('menuLinkCategories'),1);
- const damaged=profile({чВерсияНастроек:2,чГромкость2:'wrong type',showFrequentChannels:false,menuLinkFollowing:9,weaveChannelHistory:history});
+ const damaged=profile({чВерсияНастроек:2,чГромкость2:'wrong type',showFrequentChannels:false,frequentChannelColumns:2.5,menuLinkFollowing:9,weaveChannelHistory:history});
  await damaged.settings.Восстановить();damaged.settings.СохранитьИзменения();
  assert.equal(damaged.settings.Получить('чГромкость2'),50);assert.equal(damaged.settings.Получить('showFrequentChannels'),false);
+ assert.equal(damaged.settings.Получить('frequentChannelColumns'),2);assert.equal(damaged.data.frequentChannelColumns,2);
  assert.equal(damaged.settings.Получить('menuLinkFollowing'),1);assert.equal(damaged.clears(),0);assert.deepEqual(damaged.data.weaveChannelHistory,history);
  console.log('PASS: old/current/missing/future schemas, per-setting repair, navigation persistence, theme and unknown-key/history retention');
 })().catch(error=>{console.error(error);process.exitCode=1});
