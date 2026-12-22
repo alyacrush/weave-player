@@ -152,7 +152,10 @@ async function checkLocalization(browser) {
 			assert.equal(await page.locator('#weave-version').textContent(), '2026.1.2.3');
 			assert.equal(await page.locator('html').getAttribute('lang'), lang);
 			assert.equal(await page.locator('[data-i18n=WeaveAboutData]').textContent(), catalog.WeaveAboutData.message);
-			const policy = page.getByRole('link',{name: catalog.F0706.message,exact:true});
+			// Firefox includes the decorative external-link arrow in the accessible name.
+			const policy = page.getByRole('link', {name: catalog.F0706.message});
+			assert.ok(await policy.isVisible());
+			assert.equal(await policy.textContent(), catalog.F0706.message);
 			assert.equal(await policy.getAttribute('href'),'https://addons.mozilla.org/firefox/addon/weave-player-for-twitch/privacy/');
 		} finally {
 			await context.close();
