@@ -1,1 +1,158 @@
-@charset "utf-8";.отладка-сообщение{color:#fff;background:#6441a5}.отладка-отзыв{color:#fff;background:linear-gradient(#1f5cad ,#3171c4 18px,#0f2e57) fixed}.отладка-ошибка,.отладка-сбойотправки{color:#fff;background:linear-gradient(#420000,#790303 30px,#4a0000) fixed}.отладка-браузерустарел,.отладка-версияустарела{color:#fff;background:#f40}body{display:flex;font:15px/1.5 sans-serif}form{max-width:62em;margin:auto;padding:0 1em;text-align:center}#отладка-сообщение,#отладка-отзыв,#отладка-ошибка{text-align:justify}strong,.отладка-отзыв b,.отладка-ошибка b{font-weight:inherit;color:#ffff80;text-shadow:0 0 1px #222}a{border-bottom:1px solid;text-decoration:none;color:currentColor}a:not([href]){display:none}.отладка-ссылкакнопка{border-bottom:1px dashed;cursor:pointer}a:hover,.отладка-ссылкакнопка:hover{opacity:.85}textarea,input[type=email]{display:block;width:100%;line-height:inherit}textarea[name=отладка-отчет]{font:13px/1.5 Consolas,Monaco,"Liberation Mono","Lucida Console",monospace}input[type=checkbox]:not(:checked)+[name=отладка-отчет]{display:none}#отладка-текстсообщения{white-space:pre-wrap}button[type=submit]{min-width:11em;margin-right:1em}::-moz-selection{color:#fff;background-color:#1e9628;text-shadow:none}::selection{color:#fff;background-color:#1e9628;text-shadow:none}
+@charset "utf-8";
+
+html {
+  color: #f3f5fa;
+  background: #17191f;
+  color-scheme: dark;
+}
+.report-page {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 100%;
+  padding: clamp(.75rem, 4vw, 2rem);
+  font: 1rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.report-card {
+  --mint: #68debb;
+  width: min(100%, 30rem);
+  margin: auto;
+  padding: clamp(.875rem, 4vw, 1.5rem);
+  border: 1px solid #3b3d45;
+  border-radius: 10px;
+  background: #232428;
+}
+
+.weave-preview { background: #232428; }
+.weave-preview .report-page { padding: 0; }
+.weave-preview .report-card {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.report-header {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+}
+
+.report-header h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.report-icon {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.report-header > .report-icon { color: var(--mint); }
+
+.report-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-inline-end: -.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: .375rem;
+  color: #bfc2cd;
+  background: transparent;
+  cursor: pointer;
+}
+
+.report-close:hover { background: #34363e; }
+
+.report-notice {
+  margin: .75rem 0 1rem;
+  color: #c8cbd5;
+  font-size: .875rem;
+}
+
+.report-details {
+  width: 100%;
+  table-layout: fixed;
+  border: 1px solid #393b43;
+  border-spacing: 0;
+  border-radius: .5rem;
+  background: #191b20;
+  font-size: .875rem;
+  text-align: start;
+}
+
+.report-details th,
+.report-details td { padding: .5rem .75rem; }
+
+.report-details th {
+  width: 54%;
+  color: #c8cbd5;
+  font-weight: 500;
+  text-align: start;
+}
+
+.report-details td { text-align: end; font-variant-numeric: tabular-nums; }
+
+.report-details tr + tr > * { border-top: 1px solid #34363e; }
+
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .625rem;
+  margin-top: 1rem;
+}
+
+.report-actions > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  max-width: 100%;
+  min-height: 2.5rem;
+  padding: .5rem .75rem;
+  border: 1px solid #545864;
+  border-radius: .375rem;
+  color: inherit;
+  background: transparent;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.report-actions button:hover { background: #303238; }
+
+.report-actions .report-download {
+  border-color: var(--mint);
+  color: #101e1a;
+  background: var(--mint);
+}
+
+.report-actions .report-download:hover { background: #89e8cd; }
+
+.report-card :is(button, a):focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+
+.отладка-сообщение { background: #6441a5; }
+#отладка-сообщение { max-width: 44rem; margin: auto; }
+#отладка-сообщение p { margin: 0; }
+#отладка-сообщение a { color: inherit; }
+#отладка-сообщение a:not([href]) { display: none; }
+#отладка-текстсообщения { white-space: pre-wrap; }

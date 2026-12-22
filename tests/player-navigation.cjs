@@ -109,7 +109,7 @@ async function checkLocalization(browser) {
 		try {
 			// Supply the selected catalog at the extension API boundary.
 			await context.addInitScript(messages => {
-				window.chrome = {i18n: {getMessage: key => messages[key]?.message || ''}};
+				window.chrome = {runtime: {getManifest: () => ({version:'2026.1.2.3'})}, i18n: {getMessage: key => messages[key]?.message || ''}};
 			}, catalog);
 			await context.route('**/*', route => {
 				switch (route.request().url()) {
@@ -124,6 +124,17 @@ async function checkLocalization(browser) {
 					return route.fulfill({contentType: 'text/javascript', body: commonScript});
 				  case aboutScriptUrl:
 					return route.fulfill({contentType: 'text/javascript', body: aboutScript});
+				  case new URL('report.html', playerUrl).href:
+					return route.fulfill({contentType:'text/html', path:'addon/report.html'});
+				  case new URL('guide.js', playerUrl).href:
+				  case new URL('diagnostics.js', playerUrl).href:
+					return route.fulfill({contentType:'text/javascript', path:'addon' + new URL(route.request().url()).pathname});
+				  case new URL('about.css', playerUrl).href:
+				  case new URL('report.css', playerUrl).href:
+				  case new URL('player.css', playerUrl).href:
+				  case new URL('common.css', playerUrl).href:
+				  case new URL('guide.css', playerUrl).href:
+					return route.fulfill({contentType:'text/css', path:'addon' + new URL(route.request().url()).pathname});
 				  default:
 					return route.abort();
 				}
@@ -135,10 +146,14 @@ async function checkLocalization(browser) {
 			await checkPlayerLanguage(frame, lang, catalog);
 			await page.goto(playerUrl);
 			await checkPlayerLanguage(page, lang, catalog);
+			await checkSupportWindows(page, catalog);
 			await page.goto(aboutUrl);
 			assert.equal(await page.title(), catalog.WeaveAboutTitle.message);
+			assert.equal(await page.locator('#weave-version').textContent(), '2026.1.2.3');
 			assert.equal(await page.locator('html').getAttribute('lang'), lang);
 			assert.equal(await page.locator('[data-i18n=WeaveAboutData]').textContent(), catalog.WeaveAboutData.message);
+			const policy = page.getByRole('link',{name: catalog.F0706.message,exact:true});
+			assert.equal(await policy.getAttribute('href'),'https://addons.mozilla.org/firefox/addon/weave-player-for-twitch/privacy/');
 		} finally {
 			await context.close();
 		}
@@ -154,6 +169,49 @@ async function checkPlayerLanguage(document, lang, catalog) {
 	assert.equal(await document.locator('[data-i18n=W_TTV_DIRECTORY]').textContent(), catalog.W_TTV_DIRECTORY.message);
 	assert.equal(await document.locator('.weave-ttv-details a').getAttribute('href'), 'https://addons.mozilla.org/firefox/addon/ttv-lol-pro/');
 	assert.equal(await document.locator('[data-i18n="^StatTip01"]').getAttribute('title'), catalog.StatTip01.message);
+}
+
+// Exercise the real support UI in Firefox without starting a stream or contacting Twitch.
+async function checkSupportWindows(page, catalog) {
+	const code = fs.readFileSync('addon/player.js', 'utf8');
+	const preview = code.slice(code.indexOf('const м_Отладка ='), code.indexOf('class ОтменаОбещания'));
+	await page.addScriptTag({content: `
+		const ВЕРСИЯ_РАСШИРЕНИЯ = chrome.runtime.getManifest().version;
+		const Текст = м_i18n.GetMessage;
+		${preview}
+	`});
+	await page.evaluate(() => {
+		document.body.hidden = false;
+		window.originalVideo = document.getElementById('глаз');
+		window.guide = WeaveGuide.create({
+			text: Текст, settings: {Получить: () => '', Изменить() {}},
+			version: ВЕРСИЯ_РАСШИРЕНИЯ,
+			open: id => document.getElementById(id).classList.add('окнооткрыто')
+		});
+		guide.Запустить();
+		guide.ОткрытьСправку();
+	});
+	assert.equal(await page.locator('#weave-guide-title').textContent(), catalog.W_MENU_HELP.message);
+	assert.equal(await page.locator('#текстновостей details').count(), 5);
+	await page.locator('#текстновостей summary').nth(1).press('Enter');
+	assert.equal(await page.locator('#текстновостей details[open]').count(), 2);
+	await page.evaluate(() => guide.ОткрытьНовости());
+	assert.equal(await page.locator('#weave-guide-title').textContent(), catalog.F0661.message);
+	assert.equal(await page.locator('#текстновостей details').count(), 0);
+	await page.evaluate(() => document.getElementById('новости').classList.remove('окнооткрыто'));
+	for (const width of [840, 320]) {
+		await page.setViewportSize({width, height: 420});
+		await page.evaluate(() => м_Отладка.ОткрытьДиагностику());
+		const dialog = page.locator('dialog.weave-diagnostics[open]');
+		const report = dialog.frameLocator('iframe');
+		assert.equal(await report.locator('h1').textContent(), catalog.WeaveReportTitle.message);
+		assert.equal(await report.locator('td').first().textContent(), '2026.1.2.3');
+		assert.equal(await report.locator('html').evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
+		if (width === 840) await report.locator('.report-close').click();
+		else await report.locator('.report-close').press('Escape');
+		await dialog.waitFor({state:'detached'});
+		assert.ok(await page.evaluate(() => originalVideo === document.getElementById('глаз') && originalVideo.isConnected));
+	}
 }
 
 async function checkGuestFetch(browser) {

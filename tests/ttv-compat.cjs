@@ -5,6 +5,9 @@ const assert = require('node:assert/strict');
 const read = file => fs.readFileSync('addon/' + file, 'utf8');
 const noop = () => {};
 const channel = 'https://www.twitch.tv/example';
+const directory = 'https://www.twitch.tv/directory';
+const helperUrl = directory + '?weave=quality-check';
+const legacyHelperUrl = directory + '?weave=0&weave-check=1#weave-quality-old';
 const player = 'moz-extension://weave-test/player.html?channel=example';
 const id = 'weave-player@alyacrush';
 const url = 'https://abc.playlist.live-video.net/v1/playlist/';
@@ -74,7 +77,7 @@ function testSelector() {
 async function testBridge() {
 	let connect, changed, nextId = 100, peak = 0, enabled = false, allowed = true;
 	let route = 'https', body = guest, user = null, mismatch = {}, fail = '', options, calls = [];
-	let currentPage = channel, delay, gates = [];
+	let currentPage = channel, borrowedPage, delay, gates = [];
 	const notifications = [];
 	let useDirectory = false, candidate = null, mediaPresent = false, searches = 0, seq = 0;
 	const activated = subscribersEvent();
@@ -82,7 +85,7 @@ async function testBridge() {
 		const listeners = new Set();
 		return {addListener:fn=>listeners.add(fn), removeListener:fn=>listeners.delete(fn), fire:event=>listeners.forEach(fn=>fn(event))};
 	}
-	const timers = new Map(), helpers = new Map(), stores = new Set(), created = [], deleted = [];
+	const timers = new Map(), helpers = new Map(), stores = new Set(), created = [], deleted = [], navigations = [];
 	const subscribers = () => {
 		const map = new Map();
 		return {
@@ -102,6 +105,12 @@ async function testBridge() {
 	const manifest = JSON.parse(read('manifest.json'));
 	assert.ok(manifest.optional_permissions.includes('tabHide'));
 	assert.ok(manifest.permissions.includes('contextualIdentities'));
+	assert.ok(![...manifest.permissions,...manifest.optional_permissions].includes('history'));
+	for (const script of ['content.js','autoclaim.js']) {
+		const {exclude_globs: globs} = manifest.content_scripts.find(entry=>entry.js.includes(script));
+		assert.ok(globs.includes(helperUrl));
+		assert.ok(globs.includes('https://www.twitch.tv/*?weave=0&weave-check=1*'));
+	}
 	const api = {
 		runtime: {id, getURL: () => player.split('?')[0], getManifest:()=>manifest, onConnect:{addListener: fn => connect = fn}},
 		storage: {local:{get:async () => ({ttvLolPro:enabled,ttvUseDirectory:useDirectory})}, onChanged:{addListener: fn => changed = fn}},
@@ -138,12 +147,17 @@ async function testBridge() {
 				helpers.get(id).hidden=true;
 				return [id];
 			},
-			async update(id, {url}) {
+			async update(id, {url,loadReplace}) {
 				const current = helpers.get(id);
 				assert.ok(current.hidden);
-				assert.ok(url.startsWith('https://www.twitch.tv/'));
-				assert.ok(url.includes('?weave=0&weave-check=1#weave-quality-'));
-				assert.equal(blocks.fire(id,{tabId:id,type:'main_frame',url:url.split('#')[0],method:'GET'}),undefined);
+				assert.equal(url,helperUrl);
+				assert.equal(loadReplace,true);
+				navigations.push({id,url,store:current.cookieStoreId});
+				const navigation = {tabId:id,type:'main_frame',method:'GET'};
+				assert.equal(blocks.fire(id,{...navigation,url}),undefined);
+				for (const blockedUrl of [directory,legacyHelperUrl,url+'&extra=1']) {
+					assert.equal(blocks.fire(id,{...navigation,url:blockedUrl}).cancel,true);
+				}
 				for (const type of ['media','script','image','sub_frame','websocket']) {
 					assert.equal(blocks.fire(id,{tabId:id,type,url:channel,method:'GET'}).cancel,true);
 				}
@@ -185,11 +199,11 @@ async function testBridge() {
 				gates.push(wait);
 				await wait.promise;
 			}
-			const location = new URL(helper?.url ?? (candidate?.id===tabId?candidate.url:currentPage));
+			const location = new URL(helper?.url ?? (candidate?.id===tabId?borrowedPage ?? candidate.url:currentPage));
 			const login=args.args[0];
 			const requestId='mock-'+(++seq);
 			const page = {top: null, addEventListener:noop, removeEventListener:noop, fetch: async (target, init) => {
-				calls.push({target, init, tabId});
+				calls.push({target, init, tabId, requestId});
 				const outgoing={tabId,requestId,frameId:0,url:target,type:'xmlhttprequest',method:init.method || 'GET'};
 				assert.equal(blocks.fire(tabId,outgoing),undefined);
 				if (helper) {
@@ -207,8 +221,11 @@ async function testBridge() {
 				return new Response(body.replaceAll('high.m3u8', login + '.m3u8'));
 			}};
 			page.top = page;
-			const func = vm.runInNewContext('(' + args.func + ')', {window:page,location,URLSearchParams,crypto,AbortSignal,AbortController,TextDecoder,document:{querySelector:()=>mediaPresent}});
-			return [{frameId:0, result:await func(...args.args)}];
+			const document = {hidden:true, title:'Twitch', querySelector:()=>mediaPresent};
+			const func = vm.runInNewContext('(' + args.func + ')', {window:page,location,URLSearchParams,crypto,AbortSignal,AbortController,TextDecoder,document});
+			const result = await func(...args.args);
+			assert.equal(document.title,helper ? 'Weave – Quality check' : 'Twitch');
+			return [{frameId:0, result}];
 		}}
 	};
 	vm.runInNewContext(read('ttv-compat.js'), {
@@ -438,20 +455,44 @@ async function testBridge() {
 	const live=open(standalone);
 	await live.promise;
 	live.done();await tick();
+	const firstHelper=navigations.at(-1);
+	const firstRequest=calls.at(-1);
 	const [timer]=timers.keys();
 	timers.delete(timer);timer();
 	await tick();
 	assert.equal(helpers.size,0,'idle even while live');
-	assert.equal(await receive(standalone),expected,'completed session is released with the idle helper');
+	assert.ok(!stores.has(firstHelper.store));
+	fail='late-response';
+	const replacement=receive(standalone);
+	await tick();
+	const secondHelper=navigations.at(-1);
+	assert.notEqual(firstHelper.id,secondHelper.id);
+	assert.notEqual(firstHelper.store,secondHelper.store);
+	assert.equal(firstHelper.url,secondHelper.url,'separate helpers navigate to one stable address');
+	assert.notEqual(new URL(firstRequest.target).searchParams.get('weave_request'),
+		new URL(calls.at(-1).target).searchParams.get('weave_request'));
+	const secondResponse=notifications.shift();
+	secondResponse({url:firstRequest.target,proxyInfo:{type:'direct'}});
+	secondResponse();
+	assert.equal(await replacement,expected,'completed session is released with the idle helper');
 	live.close();clean();
 	const a=open(standalone),b=open({...standalone,tab:{...standalone.tab,id:45}});
-	assert.deepEqual(await Promise.all([a.promise,b.promise]),[expected,expected]);
-	const sent=calls.slice(-2);
-	assert.notEqual(sent[0].target,sent[1].target);
+	await tick();
+	const sent=calls.slice(-4).filter(({init})=>!init.method);
+	assert.equal(sent.length,2);
+	assert.equal(sent[0].tabId,sent[1].tabId);
+	assert.notEqual(new URL(sent[0].target).searchParams.get('weave_request'),
+		new URL(sent[1].target).searchParams.get('weave_request'));
+	const [responseA,responseB]=notifications.splice(0);
+	responseA({requestId:sent[1].requestId,proxyInfo:{type:'direct'}});
+	responseB({requestId:sent[0].requestId,proxyInfo:{type:'direct'}});
+	responseB();responseA();
+	assert.deepEqual(await Promise.all([a.promise,b.promise]),[expected,expected],'each request requires its own Firefox request ID');
 	a.close();b.close();await tick();clean();
 
 	// The last pending guest call may hang after a different player has
 	// finished its check. Its deadline must still release the shared tab.
+	fail='';
 	const watching=open(standalone);
 	await watching.promise;
 	watching.done();
@@ -496,18 +537,32 @@ async function testBridge() {
 	assert.equal(searches,0);
 	useDirectory=true;
 	const base=created.length;
-	assert.equal(await receive(standalone),expected);
-	assert.equal(options.target.tabId,87);
+	for (const url of [directory,safe.url+'?sort=VIEWER_COUNT#live']) {
+		candidate={...safe,url};
+		assert.equal(await receive(standalone),expected);
+		assert.equal(options.target.tabId,87);
+	}
 	assert.equal(created.length,base);
 	clean();
 	for (const overrides of [{active:true},{audible:true},{sharingState:{screen:'Window'}},{discarded:true},
 		{hidden:true},{incognito:true},{windowId:4},{cookieStoreId:'firefox-container-2'},
-		{url:channel},{url:'https://www.twitch.tv/directoryevil'},{url:safe.url+'?weave-check=1'}]) {
+		{url:channel},{url:directory+'evil'},{url:helperUrl},{url:legacyHelperUrl},
+		{url:safe.url+'?weave-check=1'},{url:safe.url+'#weave-quality-old'}]) {
 		candidate={...safe,...overrides};
 		assert.equal(await receive(standalone),expected);
 		assert.notEqual(options.target.tabId,87);
 		clean();
 	}
+	// Repeat the marker checks in MAIN if the page changed after eligibility was checked.
+	candidate={...safe,url:directory};
+	const fetchCount=calls.length;
+	for (borrowedPage of [helperUrl,legacyHelperUrl,directory+'#weave-quality-old']) {
+		assert.equal((await receive(standalone)).status,'W_TTV_GUEST');
+		assert.equal(options.target.tabId,87);
+		assert.equal(calls.length,fetchCount);
+		clean();
+	}
+	borrowedPage=undefined;
 	candidate=safe;
 	mediaPresent=true;
 	assert.equal(await receive(standalone),expected);

@@ -72,7 +72,7 @@ async function sample(root,label,round) {
    const page=await context.newPage();await page.goto('https://weave-bench.test/player.html?channel=channel0');
    await page.addStyleTag({content:read(root,'addon/common.css')+'\n'+read(root,'addon/player.css')});
    await page.evaluate(catalog=>{
-    const actualNow=Date.now;window.Bench={events:{},settings:{showFrequentChannels:true},offset:0,statusReplies:0};Date.now=()=>actualNow()+Bench.offset;
+    const actualNow=Date.now;window.Bench={events:{},settings:{showFrequentChannels:true,frequentChannelColumns:2},offset:0,statusReplies:0};Date.now=()=>actualNow()+Bench.offset;
     window.chrome={runtime:{getURL:file=>'https://weave-bench.test/'+file,sendMessage:(message,reply)=>window.__weaveMessage(message).then(value=>{if(message.type==='weave-channel-status')Bench.statusReplies++;reply(value)})},storage:{onChanged:{addListener:()=>{}}}};
     window.Узел=id=>document.getElementById(id);window.м_События={ДобавитьОбработчик:(name,fn)=>(Bench.events[name]||=[]).push(fn)};
     window.м_Окно={открыть:()=>{Узел('главноеменю').classList.add('окнооткрыто');for(const fn of Bench.events['окно-открыто-главноеменю']||[])fn()},закрыть:()=>{Узел('главноеменю').classList.remove('окнооткрыто');for(const fn of Bench.events['окно-закрыто-главноеменю']||[])fn()},переключить:()=>{}};

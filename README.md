@@ -21,17 +21,21 @@ the selected mode. In **Off** mode, Twitch keeps its own player.
 - **Standalone Weave page** opens the stream on its own page. Use the chat button to show Twitch chat next to the video.
 - **Off** keeps the Twitch player.
 
-Right-click the video to open the player menu. The left column shows frequently
-watched channels. Click a star to pin a channel above the others. You can hide
-this column in settings. **Channel clips** opens the channel’s clips on Twitch
-with Weave disabled for that page. **All categories** appears in the main menu by default;
-other Twitch links are under **Twitch sections**, and news is under **About Weave**.
-Use **Customize menu** in **Twitch sections**, or the player settings, to place
-each Twitch link in the main menu, keep it in the submenu, or hide it. Your
-choices are stored in this Firefox profile and retained when Weave updates.
-The menu keeps the colors and transparency of your selected player theme.
-Avatar dots show live, offline or unknown status. Checks happen when the menu
-opens, only for visible channels, with a three-minute cache and no background polling.
+Right-click the video to open the player menu. Click the star on a channel
+avatar to pin it. Favorites come first, followed by frequently watched channels.
+In **Settings → Extra features → Channel columns**, choose one to four columns.
+Weave shows up to two by default. Empty columns stay hidden. A narrow player
+shows fewer columns without changing your preference.
+
+Avatar dots show live, offline or unknown status. Weave checks visible channels
+when you open the menu. It caches the results for three minutes without polling.
+
+**Channel clips** opens the channel’s clips on Twitch with Weave disabled for
+that page. **All categories** appears in the main menu by default. Use
+**Twitch sections → Customize menu** to move a link to the main menu or hide
+it. Firefox keeps these choices in your profile when Weave updates.
+
+Press **F1** for help. Open **About Weave → What’s new** for release notes.
 
 On the standalone page, Weave remembers the dark theme selected in the Twitch
 chat settings when you close chat or open another channel.
@@ -52,6 +56,11 @@ share one muted, hidden Twitch tab in a temporary Firefox container. Weave
 checks up to three streams at once. It closes the tab after five idle seconds
 or when you stop the last related stream. Firefox may alert you the first
 time Weave hides a tab.
+
+Firefox may record a visit for each temporary tab. Weave always opens
+`https://www.twitch.tv/directory?weave=quality-check` and labels the hidden
+page **Weave – Quality check**. The address contains no channel name, token
+or per-visit ID. Older entries remain in Firefox history.
 
 To try an existing tab first, select **Use an open Twitch directory tab**
 under **How quality checks work**. This option is off by default. Scripts
@@ -99,6 +108,10 @@ Chrome development and store publication ended on 22 November 2026. The
 preserves its source, build scripts and tests. Firefox is the maintained version.
 
 ## Report a problem
+
+Right-click the video and choose **Diagnostics** to see a local report while
+playback continues. Press **Esc** to close it. **Download report** saves a
+JSON file on your device.
 
 Open an [issue](https://github.com/alyacrush/weave-player/issues) with your Weave
 version, Firefox version, player mode, and the steps to reproduce the problem.

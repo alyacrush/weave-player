@@ -1,6 +1,6 @@
 # Weave privacy notes
 
-These notes describe Weave Player for Twitch 2026.12.15.3 for desktop Firefox.
+These notes describe the Firefox code in this revision of Weave Player for Twitch.
 
 ## Watching a stream
 
@@ -27,7 +27,12 @@ In regular windows, standalone players can share one hidden, muted Twitch
 directory tab in a temporary Firefox cookie store. Weave keeps each stream's
 guest requests separate. It does not share the temporary tab across user
 cookie stores. A hidden tab makes a real visit to Twitch and can appear in
-Firefox history. Weave blocks video downloads on the covered Twitch media
+Firefox history. The tab always opens the same address,
+`https://www.twitch.tv/directory?weave=quality-check`. This address contains no
+channel name, playback token or unique identifier. Firefox may still record
+each visit. Weave does not read or delete Firefox history.
+
+Weave blocks video downloads on the covered Twitch media
 domains in its own tab. Standalone checks are off in private windows.
 
 **Use an open Twitch directory tab** is a separate choice, off by default.
@@ -61,10 +66,12 @@ storage.
 ## Settings and reports
 
 Weave remembers the light or dark theme selected in the standalone chat. It
-observes only the chat theme marker; it does not read chat messages for this feature.
+checks the chat theme marker without reading messages for this feature.
+If you enable automatic Channel Points bonus claims, Weave clicks the
+bonus button when it appears on Twitch. This setting is off by default.
 
 Weave stores settings and channel history in this Firefox profile. Channel history
-contains the channel name, avatar address, view count, last viewed time and
+contains the channel login and display name, avatar address, view count, last viewed time and
 favorite status. A view is counted when playback starts, once per player page.
 History is limited to 200 channels. Favorites appear first. Hiding the panel in
 settings does not stop recording or erase history. History is excluded from
@@ -79,7 +86,7 @@ disk. Hiding the avatar panel stops its status checks.
 
 Weave does not send channel history to a developer service.
 
-Weave stores settings in Firefox. Playback logs can contain stream URLs and
+Playback logs can contain stream URLs and
 tokens. Keep raw logs out of GitHub issues.
 
 The diagnostic export saves a JSON file on your device. It contains the report
