@@ -3304,6 +3304,7 @@ const м_Проигрыватель = (() => {
 		ПерезагрузитьПроигрыватель(чНовоеСостояние);
 	}
 	function ПерезагрузитьПроигрыватель(чНовоеСостояние) {
+		resetDelivery();
 		ПоказатьСостояние('Окак', 'Перезагрузка проигрывателя');
 		м_Управление.ИзменитьСостояние(чНовоеСостояние);
 		_оПоведение = _оПрямаяТрансляция;
@@ -3591,14 +3592,51 @@ const м_Проигрыватель = (() => {
 			}
 		});
 	}
+	// Keep only arrival times and durations, never media bytes. A low-buffer
+	// episode may start with a single late segment after a healthy run.
+	const recentMedia = [];
+	let reserveFloor = 0;
+	function resetDelivery() {
+		recentMedia.length = 0;
+		reserveFloor = 0;
+	}
+	function canBridgeDelay(segment, ahead, threshold) {
+		const seconds = segment.чДлительность;
+		if (segment.лРазрыв || !Number.isFinite(seconds) || seconds <= 0) {
+			resetDelivery();
+			return false;
+		}
+		const now = performance.now();
+		if (ahead >= threshold) {
+			reserveFloor = 0;
+		} else if (!reserveFloor && recentMedia.length === 5) {
+			// Compare four complete intervals preceding the late arrival. A small
+			// tolerance covers timer rounding. Never use a future delivery time.
+			const elapsed = recentMedia[4].now - recentMedia[0].now;
+			const mediaMs = recentMedia.slice(1).reduce((sum, item) => sum + item.seconds * 1000, 0);
+			if (elapsed <= mediaMs + 20) {
+				// Don't count the initiating delay against each following segment.
+				// Fall back if reserve keeps draining or falls below the player’s exhaustion margin.
+				reserveFloor = Math.max(ИСЧЕРПАНИЕ_БУФЕРА, ahead * .5);
+			}
+		}
+		if (recentMedia.length === 5) recentMedia.shift();
+		recentMedia.push({now, seconds});
+		return reserveFloor > 0 && ahead >= reserveFloor;
+	}
+
 	function ПроверитьИсчерпаниеБуфера(оСегмент) {
 		const {чНеПросмотрено} = ПолучитьЗаполненностьБуфера();
 		if (!_oMediaElement.seeking && !_oMediaElement.paused && !_oMediaElement.ended && _oMediaElement.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
 			const чПорог = м_Статистика.ПолучитьДлительностьКадраВСекундах().чМаксимальная * 25 + .05;
-			if (чНеПросмотрено < чПорог) {
+			const canAppend = canBridgeDelay(оСегмент, чНеПросмотрено, чПорог);
+			if (чНеПросмотрено < чПорог && !canAppend) {
+				resetDelivery();
 				м_Журнал.Ой(`[Проигрыватель] Перед добавлением сегмента не просмотрено ${м_Журнал.F3(чНеПросмотрено)}с < ${м_Журнал.F3(чПорог)}с. Добавление отложено.`);
 				throw 'ДОБАВЛЕНИЕ СЕГМЕНТА ОТЛОЖЕНО';
 			}
+		} else {
+			resetDelivery();
 		}
 		if (_oMediaElement.played.length !== 0) {
 			м_Статистика.обновитьЗаполненностьБуфера(чНеПросмотрено);
