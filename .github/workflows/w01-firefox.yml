@@ -12,14 +12,14 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix:
-        scenario: [steady, recovery, burst, late, historyGap, ample, measured60, cold, jitter, fading]
-        order: [ACCA]
-        include:
-          - {scenario: slow2100, order: AC}
-          - {scenario: slow2100, order: CA}
-          - {scenario: slow2010, order: AC}
-          - {scenario: slow2010, order: CA}
+      # Keep pushes inexpensive. A full dispatch also exercises the long runs.
+      matrix: >-
+        ${{ fromJSON(github.event_name == 'push'
+          && '{"scenario":["recovery","fading","steady"],"order":["ACCA"]}'
+          || '{"scenario":["steady","recovery","burst","late","historyGap","ample","measured60","cold","jitter","fading"],
+               "order":["ACCA"],
+               "include":[{"scenario":"slow2100","order":"AC"},{"scenario":"slow2100","order":"CA"},
+                          {"scenario":"slow2010","order":"AC"},{"scenario":"slow2010","order":"CA"}]}') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,6 +28,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install Firefox and synthetic stream tools
+        timeout-minutes: 5
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ffmpeg
