@@ -4,7 +4,17 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 
 const read = path => fs.readFileSync(path, 'utf8');
-const src = read('addon/player.js');
+const release = read('addon/player.js');
+const candidate = read('tests/w01/candidate.js');
+const guard = 'if (чНеПросмотрено < чПорог)';
+const changed = release
+    .replace('function ПроверитьИсчерпаниеБуфера(оСегмент) {', candidate.trimStart() + '\n\tfunction ПроверитьИсчерпаниеБуфера(оСегмент) {')
+    .replace(guard + ' {', 'const canAppend = canBridgeDelay(оСегмент, чНеПросмотрено, чПорог);\n\t\t\tif (чНеПросмотрено < чПорог && !canAppend) {\n\t\t\t\tresetDelivery();')
+    .replace('\n\t\t}\n\t\tif (_oMediaElement.played.length !== 0)', '\n\t\t} else {\n\t\t\tresetDelivery();\n\t\t}\n\t\tif (_oMediaElement.played.length !== 0)')
+    .replace('function ПерезагрузитьПроигрыватель(чНовоеСостояние) {', 'function ПерезагрузитьПроигрыватель(чНовоеСостояние) {\n\t\tresetDelivery();');
+if (require.main === module) process.stdout.write(changed);
+module.exports = variant => {
+const src = variant === 'C' ? changed : release;
 function section(start, end) {
     const i = src.indexOf(start), j = src.indexOf(end, i);
     assert.ok(i >= 0 && j > i, 'Could not locate player section: ' + start);
@@ -12,14 +22,14 @@ function section(start, end) {
 }
 const player = section('const м_Проигрыватель =', 'const м_Список =');
 const condition = 'if (чНеПросмотрено < чПорог)';
-assert.equal(player.split(condition).length, 2);
+assert.equal(player.split(condition).length, variant === 'C' ? 1 : 2);
 const states = section('const ОБРАБОТКА_ЖДЕТ_ЗАГРУЗКИ', 'const ПОДПИСКА_ОБНОВЛЯЕТСЯ');
 const startup = player.lastIndexOf('\n\treturn {');
 assert.ok(startup > 0);
 const duration = section('function ПолучитьДлительностьКадраВСекундах()', 'function ПолучитьДанныеДляОтчета()');
 // Start after playback has begun, at the boundary where the worker delivers ready segments.
 // Keep the original media handlers, buffer eviction, write chain and restart decision.
-module.exports = `
+return `
 function attach(video, ms, immediate, maxFrameMs=Infinity, target=8.5) {
     ${states}
     const _чМинДлительностьВидеосемпла = -Infinity, _чМаксДлительностьВидеосемпла = maxFrameMs;
@@ -59,3 +69,4 @@ function attach(video, ms, immediate, maxFrameMs=Infinity, target=8.5) {
     })();
     return м_Проигрыватель;
 }`;
+};

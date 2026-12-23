@@ -6,14 +6,17 @@ const player = require('./player.cjs');
 
 const cases = {
     steady: {},
+    cold: {warmStep:0},
+    jitter: {arrivals:[0,2170,3880,6010,8000,10150,11970,14100,15980,18000]},
+    fading: {step:2100, count:20},
     recovery: {arrivals:[0,650,1340,2300,3570,5000,7000,9000,11000,13000]},
     burst: {arrivals:[0,120,240,360,480,2000,4000,6000,8000,10000]},
     late: {arrivals:[0,3200,5200,7200,9200,11200,13200,15200,17200,19200]},
     historyGap: {gap:true},
     ample: {ahead:1.1},
     measured60: {frameMs:1000/60, fps:60, ahead:0.54},
-    slow2010: {step:2010, count:60},
-    slow2100: {step:2100, count:100}
+    slow2010: {step:2010, count:60, warmStep:2010},
+    slow2100: {step:2100, count:100, warmStep:2100}
 };
 
 function fixture(dir, count, fps = 30) {
@@ -38,18 +41,18 @@ async function run(name) {
     if (!Object.hasOwn(cases,name)) throw Error('Choose a case: ' + Object.keys(cases).join(', '));
     const opts = cases[name];
     const arrivals = opts.arrivals || Array.from({length:opts.count || 10}, (_,i) => i*(opts.step || 2000));
-    const data = fixture('dist/w01-media-'+name, arrivals.length + 6, opts.fps);
+    const data = fixture('dist/w01-media-'+name, arrivals.length + 11, opts.fps);
     const browser = await firefox.launch();
     try {
         const report = {name, opts, firefox:browser.version(), revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(), runs:[]};
-        for (const variant of 'ABBA') {
+        for (const variant of (process.argv[3] || 'ACCA')) {
             const page = await browser.newPage();
             const errors = [];
             page.on('pageerror', e => { errors.push(e.message); console.error(e); });
             await page.setContent('<video muted width="320" height="180"></video>');
-            await page.addScriptTag({content: player});
+            await page.addScriptTag({content: player(variant)});
             await page.addScriptTag({path:'tests/w01/trial.js'});
-            const timer = setTimeout(() => page.close(), arrivals.at(-1) + 35000);
+            const timer = setTimeout(() => page.close(), arrivals.at(-1) + 53000);
             let result;
             try {
                 result = await page.evaluate(input => measure(input), {...data,...opts,arrivals,variant});

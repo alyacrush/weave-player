@@ -1,7 +1,7 @@
-name: W-01 Firefox buffer comparison
+name: W-01 adaptive delivery in Firefox
 on:
   push:
-    branches: [research/w01-firefox-buffer]
+    branches: [research/w01-adaptive]
     paths: ['tests/w01/*.cjs', 'tests/w01/*.js', '.github/workflows/w01-firefox.yml']
   workflow_dispatch:
 permissions:
@@ -13,7 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [slow2100, slow2010, steady, recovery, burst, late, historyGap, ample, measured60]
+        scenario: [steady, recovery, burst, late, historyGap, ample, measured60, cold, jitter, fading]
+        order: [ACCA]
+        include:
+          - {scenario: slow2100, order: AC}
+          - {scenario: slow2100, order: CA}
+          - {scenario: slow2010, order: AC}
+          - {scenario: slow2010, order: CA}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -27,13 +33,13 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends ffmpeg
           npm install --prefix "$RUNNER_TEMP/w01" --no-package-lock --no-audit --no-fund playwright@1.62.1
           "$RUNNER_TEMP/w01/node_modules/playwright/cli.js" install --with-deps firefox
-      - name: Compare release and immediate append in ABBA order
+      - name: Compare release and adaptive append in counterbalanced order
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/w01/node_modules/playwright"
-          node tests/w01/run.cjs "${{ matrix.scenario }}"
+          node tests/w01/run.cjs "${{ matrix.scenario }}" "${{ matrix.order }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: w01-${{ matrix.scenario }}
+          name: w01-${{ matrix.scenario }}-${{ matrix.order }}
           path: dist/w01-*.json
           retention-days: 14
