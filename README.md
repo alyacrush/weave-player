@@ -48,7 +48,12 @@ quality to keep it even if a higher option appears.
 Weave works on its own. If you also use [TTV LOL PRO](https://addons.mozilla.org/firefox/addon/ttv-lol-pro/),
 you can enable **TTV LOL PRO compatibility** in **Settings → Extra features**.
 This option is off by default. Allow the requested permissions and open a
-stream. Weave starts playback, then checks once for higher quality. Open
+stream. Weave starts playback, then checks for higher quality. If the check
+times out, Weave tries once more after 2.5 seconds while playback continues.
+When you reopen the same live stream within five minutes, a standalone
+check in a temporary container can reuse the guest token. It still checks
+the quality list and proxy route again. During playback Weave can renew
+the active higher quality when the two live playlists overlap. Open
 **How quality checks work** to see the result.
 
 The embedded player uses the current channel page. Standalone players can

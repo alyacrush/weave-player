@@ -76,6 +76,7 @@ function testSelector() {
 
 async function testBridge() {
 	let connect, changed, nextId = 100, peak = 0, enabled = false, allowed = true;
+	let expires, privileged = false;
 	let route = 'https', body = guest, user = null, mismatch = {}, fail = '', options, calls = [];
 	let currentPage = channel, borrowedPage, delay, gates = [];
 	const notifications = [];
@@ -112,6 +113,7 @@ async function testBridge() {
 		assert.ok(globs.includes('https://www.twitch.tv/*?weave=0&weave-check=1*'));
 	}
 	const api = {
+		cookies:{onChanged:subscribersEvent()},
 		runtime: {id, getURL: () => player.split('?')[0], getManifest:()=>manifest, onConnect:{addListener: fn => connect = fn}},
 		storage: {local:{get:async () => ({ttvLolPro:enabled,ttvUseDirectory:useDirectory})}, onChanged:{addListener: fn => changed = fn}},
 		permissions: {onRemoved:subscribers(), remove:async()=>true, contains: async () => allowed},
@@ -217,8 +219,10 @@ async function testBridge() {
 					init.signal.throwIfAborted();
 				}
 				if (target === 'https://gql.twitch.tv/gql') return Response.json({data:{
-					streamPlaybackAccessToken:{value: JSON.stringify({channel:JSON.parse(init.body).variables.login,user_id:user}),signature:'test'}
+					streamPlaybackAccessToken:{value: JSON.stringify({channel:JSON.parse(init.body).variables.login,user_id:user,expires,chansub:{privileged}}),signature:'test'}
 				}});
+				if (fail === 'limited') return new Response('',{status:429,headers:{'retry-after':'60'}});
+				if (fail === 'denied') return new Response('',{status:403});
 				if (fail === 'fetch') throw {uncloneable:noop};
 				const event = {url:target, requestId,tabId, frameId:0, method:'GET', statusCode:200, proxyInfo:{type:route}, ...mismatch};
 				const notify = (changes={}) => responses.fire(tabId,{...event,...changes});
@@ -239,15 +243,15 @@ async function testBridge() {
 		browser:api, URL, crypto, AbortController, AbortSignal, clearTimeout:fn=>timers.delete(fn),
 		setTimeout(fn,ms) {timers.set(fn,ms);return fn;}
 	});
-	function open(sender) {
+	function open(sender,name='weave-get-playback') {
 		const result = Promise.withResolvers();
 		let close = noop, message = noop;
-		connect({sender:{...sender,tab:{...sender.tab}},name:'weave-get-playback',onMessage:{addListener:fn=>message=fn},onDisconnect:{addListener:fn=>close=fn},
+		connect({sender:{...sender,tab:{...sender.tab}},name,onMessage:{addListener:fn=>message=fn},onDisconnect:{addListener:fn=>close=fn},
 			postMessage:result.resolve,disconnect:()=>result.resolve(null)});
 		return {promise:result.promise, done:()=>message('complete'), close:()=>{close();result.resolve(null);}};
 	}
-	async function receive(sender) {
-		const session=open(sender);
+	async function receive(sender,name) {
+		const session=open(sender,name);
 		const value=await session.promise;
 		session.done();
 		session.close();
@@ -649,6 +653,60 @@ async function testBridge() {
 	await Promise.all(stopped);
 	await tick();
 	clean();
+	fail = '';
+	useDirectory = false;
+	expires = Math.floor(Date.now()/1000)+1200;
+	const probe = async (count, sender=standalone, suffix='42') => {
+		const before = calls.length;
+		const reply = await receive(sender,'weave-get-playback:'+suffix);
+		assert.equal(calls.length-before,count,suffix);
+		return reply;
+	};
+	const ticket = await probe(2);
+	assert.equal(ticket.playlist,expected);
+	assert.equal(ticket.expiresAt,expires*1000);
+	assert.ok([...timers.values()].some(ms=>ms>299000 && ms<=300000));
+	assert.equal((await probe(1)).playlist,expected);
+	assert.notEqual(calls.at(-1).target,calls.at(-3).target,'fresh nonce for each master');
+	const expire = [...timers.keys()][0];
+	expire();
+	await probe(2);
+	currentPage = channel;
+	await probe(2,embedded);
+	useDirectory=true;
+	candidate=safe;
+	await probe(2);
+	assert.equal(options.target.tabId,87);
+	assert.equal(options.args[8],null);
+	candidate=null;
+	useDirectory=false;
+	await probe(2,{...standalone,tab:{...standalone.tab,cookieStoreId:'firefox-container-4'}});
+	await probe(2,standalone,'43');
+	await probe(2,standalone,'43'); // stale broadcast in the guest response
+	await probe(2,standalone,'42:fresh');
+	route='direct';
+	assert.equal((await probe(1)).status,'W_TTV_DIRECT');
+	route='http';
+	fail='denied';
+	assert.ok((await probe(1)).rejected);
+	fail='';
+	await probe(2);
+	api.cookies.onChanged.fire({cookie:{name:'auth-token',domain:'.twitch.tv'}});
+	await probe(2);
+	changed({ttvLolPro:{newValue:false}},'local');
+	await tick();
+	clean();
+	privileged=true;
+	await probe(2);
+	await probe(2);
+	privileged=false;
+	expires=Math.floor(Date.now()/1000)+30;
+	await probe(2);
+	await probe(2);
+	expires-=60;
+	assert.equal((await probe(1)).status,'W_TTV_GUEST');
+	expires=undefined;
+	clean();
 	for(fail of ['reveal','redirect']) {
 		const retained=helpers.size;
 		assert.equal((await receive(standalone)).status,'W_TTV_HELPER');
@@ -656,7 +714,11 @@ async function testBridge() {
 		assert.equal(stores.size,retained+1);
 		assert.equal(blocks.count,0);
 	}
-
+	fail='limited';
+	assert.equal((await receive(embedded)).status,'W_TTV_GUEST');
+	const blockedCount=calls.length;
+	await receive(standalone);
+	assert.equal(calls.length,blockedCount,'respect Retry-After across tabs');
 }
 
 // Exercise the complete playlist loop, including selection, cancellation,
@@ -667,10 +729,14 @@ async function play({enabled = true, saved = 'CoolCmd', first = media, normal = 
 	const signal = source.slice(source.indexOf('class ОтменаОбещания'),source.indexOf('function Ждать('));
 	const settings = {ttvLolPro:enabled,сНазваниеВарианта:saved,чБитрейтВарианта:1e9,чРазмерБуфера:2};
 	const loaded = [], queue = [], status = {}, events = [], writes = [], requests = [];
-	const companion = Promise.withResolvers(), preview = Promise.withResolvers();
+	let companion = Promise.withResolvers(), preview = Promise.withResolvers();
+	const timers = new Map(), names = [];
+	let now = Date.now();
 	let probes = 0, closed = 0, refresh, failed = false, acknowledgements = 0;
 	const ctx = vm.createContext({
-		URL, performance, AbortController, AbortSignal, МАКС_ЗНАЧЕНИЕ_НАСТРОЙКИ:1e9,
+		URL, performance, AbortController, AbortSignal, Date:{now:()=>now}, КОД_ОТВЕТА:'HTTP ',
+		setTimeout(fn,ms){timers.set(fn,ms);return fn;},clearTimeout:fn=>timers.delete(fn),
+		МАКС_ЗНАЧЕНИЕ_НАСТРОЙКИ:1e9,
 		СОСТОЯНИЕ_ОСТАНОВКА:0, СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ:1, СОСТОЯНИЕ_СМЕНА_ВАРИАНТА:9,
 		СОСТОЯНИЕ_ЗАВЕРШЕНИЕ_ТРАНСЛЯЦИИ:3, ОБРАБОТКА_ЗАГРУЖЕН:2, ОБРАБОТКА_ЖДЕТ_ЗАГРУЗКИ:0,
 		ЗАГРУЖАТЬ_СПИСОК_ВАРИАНТОВ_НЕ_ДОЛЬШЕ:1, ЗАГРУЖАТЬ_СПИСОК_СЕГМЕНТОВ_НЕ_ДОЛЬШЕ:1,
@@ -686,7 +752,7 @@ async function play({enabled = true, saved = 'CoolCmd', first = media, normal = 
 		м_Twitch:{ПолучитьАбсолютныйАдресСпискаВариантов:()=> 'https://usher.ttvnw.net/',
 			сортироватьСписокВариантов:x=>x, этоРекламныйСегмент:()=>false},
 		browser:{runtime:{connect({name}){
-			assert.equal(name,'weave-get-playback');
+			names.push(name);
 			probes++;
 			return {postMessage:msg=>{assert.equal(msg,'complete'); acknowledgements++;},onMessage:{addListener:fn=>companion.promise.then(fn)},onDisconnect:{addListener:noop},disconnect:()=>closed++};
 		}}},
@@ -707,13 +773,48 @@ async function play({enabled = true, saved = 'CoolCmd', first = media, normal = 
 	ctx.player.onPlaying();
 	ctx.player.onPlaying();
 	assert.equal(probes,Number(enabled));
-	return {loaded, queue, events, writes, status, settings, requests, player:ctx.player,
+	return {loaded, queue, events, writes, status, settings, requests, player:ctx.player, names, timers,
+		advance:ms=>{now+=ms;},
+		retry:()=>{const [[fn,ms]]=timers; assert.equal(ms,2500);timers.delete(fn);fn();},
 		refresh:async(fail=false)=>{failed=fail;refresh();await tick();},closed:()=>closed,acknowledgements:()=>acknowledgements,
-		reply:async(body=guest)=>{companion.resolve(body);await tick();},
-		ready:async(body=media)=>{preview.resolve(new Response(body,{status:body===null?403:200}));await tick();}};
+		reply:async(body=guest)=>{companion.resolve(body);companion=Promise.withResolvers();await tick();},
+		ready:async(body=media)=>{preview.resolve(new Response(body,{status:body===null?403:200}));preview=Promise.withResolvers();await tick();}};
 }
 
 async function testPlayer() {
+	const timeout = {status:'W_TTV_TIMEOUT'};
+	for (const first of [timeout,{status:'W_TTV_GUEST',rejected:true}]) {
+		const p=await play();
+		await p.reply(first);
+		assert.equal(p.status.textContent,'W_TTV_RETRY');
+		await p.refresh();
+		p.retry();
+		assert.deepEqual(p.names,['weave-get-playback:42','weave-get-playback:42:fresh']);
+		await p.reply();
+		await p.ready();
+		assert.equal(p.status.textContent,'W_TTV_PROXY');
+	}
+	const manualRetry=await play();
+	await manualRetry.reply(timeout);
+	manualRetry.player.ИзменитьВариантТрансляции(1);
+	await tick();
+	manualRetry.retry();
+	await manualRetry.reply();
+	await manualRetry.ready();
+	assert.deepEqual(manualRetry.events.at(-1),[3,'480p']);
+	const limited=await play();
+	await limited.reply({status:'W_TTV_GUEST'});
+	assert.equal(limited.timers.size,0);
+	const twice=await play();
+	await twice.reply(timeout);
+	twice.retry();
+	await twice.reply(timeout);
+	assert.equal(twice.timers.size,0);
+	assert.equal(twice.status.textContent,'W_TTV_TIMEOUT');
+	const cancel=await play();
+	await cancel.reply(timeout);
+	cancel.player.Остановить();
+	assert.equal(cancel.timers.size,0);
 	const playNow = await play();
 	await playNow.refresh(); // even a slow companion does not block ordinary playlist refresh
 	assert.deepEqual(playNow.loaded,['low.m3u8','low.m3u8']);
@@ -745,6 +846,11 @@ async function testPlayer() {
 	await partial.refresh(true);
 	assert.equal(partial.loaded.at(-1),'low.m3u8','fall back if updated playlist expires');
 	assert.deepEqual(partial.events.at(-1),[2,'720p']);
+	partial.retry();
+	await partial.reply();
+	await partial.ready();
+	await partial.refresh(true);
+	assert.equal(partial.timers.size,0,'bound recovery on repeated expiry');
 	const collision = await play({normal:direct.replaceAll('720p"','chunked"').replace('NAME="chunked"','NAME="720p"')});
 	await collision.reply(intro+high);
 	await collision.ready();
@@ -758,6 +864,26 @@ async function testPlayer() {
 	assert.equal(manual.settings.сНазваниеВарианта,'CoolCmd');
 	assert.equal(manual.loaded.at(-1),'high.m3u8');
 	const numbered = media.replace('#EXTINF:', '#EXT-X-TWITCH-LIVE-SEQUENCE:500\n#EXTINF:');
+	for (const mode of ['aligned','wrong','manual','late','lost']) {
+		const p=await play({first:numbered});
+		const expiresAt=Date.now()+1200000;
+		await p.reply({playlist:guest,expiresAt});
+		await p.ready(numbered);
+		p.advance(1100000);
+		await p.refresh();
+		assert.equal(p.names.length,1);
+		p.advance(50000);
+		await p.refresh();
+		assert.equal(p.names.at(1),'weave-get-playback:42:fresh');
+		const replacement=guest.replace('high.m3u8','fresh.m3u8');
+		await p.reply({playlist:mode==='wrong'?replacement.replace('"42"','"44"'):replacement,expiresAt:expiresAt+1100000});
+		if(mode==='manual') p.player.ИзменитьВариантТрансляции(1);
+		await p.ready(mode==='lost'?null:mode==='late'?numbered.replace('500','510'):numbered+'#EXTINF:2,live\nnext.m4s\n');
+		await p.refresh();
+		assert.equal(p.loaded.at(-1),mode==='aligned'?'fresh.m3u8':mode==='manual'?'low.m3u8':'high.m3u8',mode);
+		if(mode==='aligned') assert.deepEqual(p.queue,[1,url+'chunk.m4s',url+'next.m4s']);
+		assert.equal(p.names.length,2);
+	}
 	const aligned = await play({first:numbered});
 	await aligned.reply();
 	await aligned.ready(numbered+'#EXTINF:2,live\nnext.m4s\n');
@@ -813,11 +939,45 @@ async function testPlayer() {
 	}
 }
 
+async function testDirectExpiry() {
+	const source=read('player.js');
+	const part=source.slice(source.indexOf('ПолучитьАбсолютныйАдресСпискаВариантов._чПротухнетПосле = -1;'),
+		source.indexOf('function получитьУникальныйИдентификаторУстройства()'));
+	let now=1700000000000, elapsed=0, ttl=1200, requests=0;
+	const load=vm.runInNewContext(part+';ПолучитьАбсолютныйАдресСпискаВариантов',{
+		Date:{now:()=>now}, performance:{now:()=>elapsed}, м_Журнал:{Вот:noop,F0:noop},
+		_сКодКанала:'example', _сИдКанала:'42', _playSessionId:'', создатьУникальныйИдентификатор:()=> 'fixture',
+		Проверить:assert.ok, ЭтоНепустаяСтрока:x=>!!x, цепочка:(obj,k,k2)=>obj[k][k2],
+		отправитьЗапросGql:async()=>{
+			requests++;
+			const value=JSON.stringify({channel:'example',channel_id:'42',expires:ttl?now/1000+ttl:undefined});
+			return {data:{streamPlaybackAccessToken:{value,signature:'fixture'}}};
+		}
+	});
+	await load(null,false);
+	await load(null,false);
+	assert.equal(requests,1);
+	elapsed+=900000;
+	ttl=90;
+	await load(null,false);
+	assert.equal(requests,2,'15 minute upper bound');
+	now+=29000;
+	await load(null,false);
+	assert.equal(requests,2);
+	now+=1000;
+	ttl=0;
+	await load(null,false);
+	assert.equal(requests,3,'stop one minute before expiry, even after sleep');
+	await load(null,false);
+	assert.equal(requests,4,'no reuse without expiry');
+}
+
 const watchdog = setTimeout(()=>{throw Error('Unresolved compatibility test');},15000);
 (async () => {
 	testLaunch();
 	testSelector();
+	await testDirectExpiry();
 	await testBridge();
 	await testPlayer();
-	console.log('PASS: immediate playback, 10 streams, one shared helper, three checks, optional directory, guest requests, cancellation, auto upgrade, manual choice and fallback');
+	console.log('PASS: immediate playback, 10 streams, one shared helper, three checks, optional directory, guest requests, cancellation, auto upgrade, manual choice, fallback, bounded retries, expiry, scoped cache and renewal');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>clearTimeout(watchdog));

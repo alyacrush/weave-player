@@ -24,7 +24,7 @@ const observe = (phase, details={}) => fetch(originURL + '/sample', {
  method:'POST', body:JSON.stringify({phase,at:Date.now(),...details})
 });
 async function waitFor(test) {
- const end=Date.now()+16500;
+ const end=Date.now()+31000;
  while(!test()) {
   if(errors.length || Date.now()>end) throw Error('phase failed '+JSON.stringify({errors,clients:clients.size,ready,results}));
   await delay(20);

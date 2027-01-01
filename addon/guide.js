@@ -3,6 +3,7 @@
 const WeaveGuide = (() => {
 	// Only Weave releases belong here. The first entry covers the current build.
 	const releases = [
+		['2027.1.2.1', 'WeaveNewsRetry', 'WeaveNewsReopen', 'WeaveNewsRenew'],
 		['2027.1.1.1', 'WeaveNewsTimeout', 'WeaveNewsReplayGaps', 'WeaveNewsSegments'],
 		['2026.12.22.2', 'WeaveNewsColumns', 'WeaveNewsReport', 'WeaveNewsCheck'],
 		['2026.12.15.3', 'WeaveNewsQuality', 'WeaveNewsDirectory'],

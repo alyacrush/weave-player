@@ -52,6 +52,18 @@ requests a fresh token once. These requests include the channel name and
 temporary random IDs. Weave omits cookies and does not pass your account
 credentials to this code. The regular Weave requests described above still run.
 
+A timed-out check can repeat once. When you use a temporary tab, the
+background extension can keep up to eight anonymous guest playback tokens
+and signatures in memory for up to five minutes, even after you close the
+player. Reuse ends at least a minute before the reported expiry and is
+limited to the same Firefox cookie store, channel and live broadcast.
+Each check requests a new quality list and verifies the proxy route.
+Embedded players and existing directory tabs never use this cache.
+Disabling compatibility, removing the optional permissions or changing
+Twitch login cookies clears it. Weave can request a fresh token if Twitch
+rejects a cached one, when a higher quality is close to expiry or if its
+playlist fails during playback.
+
 The page and other scripts on it can see or change these extra requests.
 TTV LOL PRO or another configured proxy can route them. The proxy can see
 your IP address, destination servers and connection times. Its own privacy
