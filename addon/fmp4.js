@@ -83,6 +83,7 @@ const Fmp4 = (() => {
     return {
       reset() { previous = null; info = null; },
       process(segment, forceBreak) {
+        const started = performance.now();
         const init = new Uint8Array(segment.fmp4Init);
         const changed = !same(previous, init);
         if (changed) { info = initInfo(init, segment.fmp4Codecs); previous = init.slice(); }
@@ -90,9 +91,10 @@ const Fmp4 = (() => {
         const root = boxes(media);
         required(root, 'moof'); required(root, 'mdat');
         segment.лРазрыв = Boolean(segment.лРазрыв || forceBreak || changed);
-        segment.пДанные = Object.assign({}, info, {мбМедиасегмент: media, чПреобразованЗа: 0});
+        segment.пДанные = Object.assign({}, info, {мбМедиасегмент: media});
         if (segment.лРазрыв) segment.пДанные.мбСегментИнициализации = init;
         delete segment.fmp4Init;
+        segment.пДанные.чПреобразованЗа = performance.now() - started;
         return segment;
       }
     };

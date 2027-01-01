@@ -1,5 +1,15 @@
 # Changelog
 
+## 2027.1.1.1
+
+Changes since 2026.12.22.2
+
+- Standalone TTV LOL PRO checks allow more time for slow responses when no other player is waiting. A guest request timeout no longer appears as a temporary tab failure. Playback continues at the current quality.
+- Seeking into a gap during replay now moves to available video in the requested direction and preserves pause and playback speed.
+- Concurrent fMP4 segments can share an initialization request. Cancelling one segment leaves the request running for the others.
+- Keep parallel downloads running when a segment returns HTTP 404 or 410.
+- Report processing time for the current video segment in both fMP4 and MPEG-TS streams.
+
 ## 2026.12.22.2
 
 Changes since 2026.12.15.3

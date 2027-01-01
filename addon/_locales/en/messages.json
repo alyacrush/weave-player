@@ -993,6 +993,15 @@
   "WeaveReportFormat": {
     "message": "Format"
   },
+  "WeaveNewsTimeout": {
+    "message": "Standalone quality checks with TTV LOL PRO allow more time for slow responses. If a check times out, Weave reports it and keeps playing."
+  },
+  "WeaveNewsReplayGaps": {
+    "message": "When you seek into a gap during replay, the player moves to the nearest available frame in the direction you chose."
+  },
+  "WeaveNewsSegments": {
+    "message": "Weave shares one fMP4 initialization request across matching segments and reports video processing time more accurately."
+  },
   "WeaveNewsColumns": {
     "message": "Choose up to four columns of channels in the player menu. Each command now has its own icon."
   },
