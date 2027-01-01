@@ -26,13 +26,14 @@
 			document.title = 'Weave – Quality check';
 		}
 		const cancel = new AbortController();
+		const timeout = AbortSignal.timeout(remaining);
 		const name = 'weave-stop-' + nonce;
 		const stop = () => cancel.abort();
 		window.addEventListener(name, stop, {once: true});
 		try {
 			const options = {
 				credentials: 'omit', cache: 'no-store', redirect: 'error',
-				referrerPolicy: 'no-referrer', signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(remaining)])
+				referrerPolicy: 'no-referrer', signal: AbortSignal.any([cancel.signal, timeout])
 			};
 			const limitedText = async response => {
 				if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit) return '';
@@ -73,6 +74,7 @@
 			// may carry different quality limits. Retry once, only on that transition.
 			const initialFetch = window.fetch;
 			let token = await fetchToken().catch(() => null);
+			timeout.throwIfAborted();
 			if (!onPage() || options.signal.aborted) return null;
 			if (retryToken && !token?.limited && window.fetch !== initialFetch) token = await fetchToken();
 			if (token?.limited) return token;
@@ -89,7 +91,12 @@
 			const response = await window.fetch('https://usher.ttvnw.net/api/channel/hls/' + login + '.m3u8?' + params, options);
 			if (response.status === 429) return {limited: true, retry: response.headers.get('retry-after')};
 			const body = await limitedText(response);
+			timeout.throwIfAborted();
 			return onPage() && body.length <= limit ? body : null;
+		} catch (_) {
+			// Firefox can reject executeScript itself when an exception from MAIN
+			// cannot be cloned. Never forward a page exception or its message.
+			return timeout.aborted ? {timedOut: true} : null;
 		} finally {
 			window.removeEventListener(name, stop);
 		}
@@ -447,7 +454,11 @@
 			before.addListener(sent, filter);
 			responses.addListener(observe, filter);
 			signal.addEventListener('abort', cancelFetch, {once: true});
-			const remaining = Math.min(4500, job.deadline - Date.now());
+			const budget = job.deadline - Date.now();
+			let remaining = Math.min(4500, budget);
+			// The token and playlist share a timer. Only extend it for our hidden
+			// tab when nobody is queued. Leave 2 s for confirmation and preview.
+			if (h && !waiting.length) remaining = Math.max(remaining, Math.min(8000, budget - 2000));
 			if (remaining <= 0) return {status: 'W_TTV_TIMEOUT'};
 			fetching = true;
 			// Cancellation immediately suppresses the result, but retain the slot
@@ -461,6 +472,7 @@
 			const result = results?.[0];
 			if (result?.frameId !== 0 || result.error ||
 				(tab.documentId && result.documentId !== tab.documentId)) return null;
+			if (result.result?.timedOut === true) return {status: 'W_TTV_TIMEOUT'};
 			if (result.result?.limited === true) {
 				pauseChecks(result.result.retry);
 				return null;

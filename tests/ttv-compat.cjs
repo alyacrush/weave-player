@@ -202,6 +202,7 @@ async function testBridge() {
 			const location = new URL(helper?.url ?? (candidate?.id===tabId?borrowedPage ?? candidate.url:currentPage));
 			const login=args.args[0];
 			const requestId='mock-'+(++seq);
+			const deadline = new AbortController();
 			const page = {top: null, addEventListener:noop, removeEventListener:noop, fetch: async (target, init) => {
 				calls.push({target, init, tabId, requestId});
 				const outgoing={tabId,requestId,frameId:0,url:target,type:'xmlhttprequest',method:init.method || 'GET'};
@@ -211,9 +212,14 @@ async function testBridge() {
 					if (event.method==='GET') assert.ok(blocks.fire(tabId,{...event,url:target+'bad'}).cancel);
 					assert.equal(blocks.fire(tabId,{...event,method:'OPTIONS'}),undefined);
 				}
+				if (fail === (init.method === 'POST' ? 'token-timeout' : 'playlist-timeout')) {
+					deadline.abort(new DOMException('expired','TimeoutError'));
+					init.signal.throwIfAborted();
+				}
 				if (target === 'https://gql.twitch.tv/gql') return Response.json({data:{
 					streamPlaybackAccessToken:{value: JSON.stringify({channel:JSON.parse(init.body).variables.login,user_id:user}),signature:'test'}
 				}});
+				if (fail === 'fetch') throw {uncloneable:noop};
 				const event = {url:target, requestId,tabId, frameId:0, method:'GET', statusCode:200, proxyInfo:{type:route}, ...mismatch};
 				const notify = (changes={}) => responses.fire(tabId,{...event,...changes});
 				if (fail === 'late-response') notifications.push(notify);
@@ -222,7 +228,8 @@ async function testBridge() {
 			}};
 			page.top = page;
 			const document = {hidden:true, title:'Twitch', querySelector:()=>mediaPresent};
-			const func = vm.runInNewContext('(' + args.func + ')', {window:page,location,URLSearchParams,crypto,AbortSignal,AbortController,TextDecoder,document});
+			const signals = {any:signals=>AbortSignal.any(signals),timeout:()=>deadline.signal};
+			const func = vm.runInNewContext('(' + args.func + ')', {window:page,location,URLSearchParams,crypto,AbortSignal:signals,AbortController,TextDecoder,document});
 			const result = await func(...args.args);
 			assert.equal(document.title,helper ? 'Weave – Quality check' : 'Twitch');
 			return [{frameId:0, result}];
@@ -270,11 +277,13 @@ async function testBridge() {
 	assert.equal(calls.length,0);
 	allowed=true;
 	assert.equal(await receive(embedded),expected);
+	assert.equal(options.args[6],4500);
 	assert.equal(options.world,'MAIN');
 	assert.equal(options.target.frameIds.join(),'0');
 	assert.equal(options.target.tabId,tab.id);
 	assert.equal(created.length,0);
 	assert.equal(await receive(standalone),expected);
+	assert.equal(options.args[6],8000);
 	assert.equal(created.length,1);
 	assert.notEqual(options.target.tabId,tab.id);
 	assert.equal(calls.length,4);
@@ -354,6 +363,12 @@ async function testBridge() {
 	assert.equal((await receive(embedded)).status,'W_TTV_GUEST');
 	assert.equal(calls.length,1);
 	user=null;
+	for (fail of ['token-timeout','playlist-timeout','fetch']) {
+		const before = calls.length;
+		assert.equal((await receive(standalone)).status,fail==='fetch'?'W_TTV_GUEST':'W_TTV_TIMEOUT');
+		assert.equal(calls.length-before,fail==='token-timeout'?1:2);
+		clean();
+	}
 	for (fail of ['permission','create','update','hide']) {
 		const expectedError = fail === 'hide' ? 'W_TTV_HIDE' : 'W_TTV_HELPER';
 		assert.equal((await receive(standalone))?.status,expectedError);
@@ -389,6 +404,7 @@ async function testBridge() {
 	for (let i=0;i<10;i+=3) {
 		await tick();
 		const n=Math.min(3,10-i);
+		if (i===0) assert.equal(options.args[6],4500,'preserve the shorter timer with queued players');
 		assert.equal(notifications.length,n);
 		assert.equal(helpers.size,1);
 		for (let j=0;j<n;j++) notifications.pop()();

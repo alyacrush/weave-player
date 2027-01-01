@@ -3169,7 +3169,11 @@ const м_Проигрыватель = (() => {
 			_чВоспроизведениеНачиналось = Math.max(_чВоспроизведениеНачиналось, 1);
 		},
 		ОбработатьProgress: ЗАГЛУШКА,
-		ОбработатьWaiting: ЗАГЛУШКА,
+		ОбработатьWaiting() {
+			if (!this.лПауза && !_oMediaElement.seeking && !_oMediaElement.ended && _oMediaElement.buffered.length > 1) {
+				this.ПроверитьПозициюВоспроизведения(ПРОВЕРИТЬ_ВОСПРОИЗВЕДЕНИЕ, true);
+			}
+		},
 		ОбработатьPlaying: ЗАГЛУШКА,
 		ОбработатьSeeked: ЗАГЛУШКА,
 		ОбработатьSeeking() {
@@ -3186,11 +3190,10 @@ const м_Проигрыватель = (() => {
 			}
 			м_Шкала.ЗадатьПросмотрено(_oMediaElement.currentTime);
 		},
-		ПроверитьПозициюВоспроизведения(чВремя) {
+		ПроверитьПозициюВоспроизведения(чВремя, лОжидание = false) {
 			Проверить(Number.isFinite(чВремя));
 			Проверить(чВремя === ПРОВЕРИТЬ_НАЧАЛО_ВОСПРОИЗВЕДЕНИЯ || чВремя === ПРОВЕРИТЬ_ВОСПРОИЗВЕДЕНИЕ || чВремя >= 0);
 			const оБуфер = _oMediaElement.buffered;
-			оБуфер.length;
 			const чТекущееВремя = _oMediaElement.currentTime + 1e-4;
 			let чПеремотатьДо = чВремя >= 0 ? чВремя : чТекущееВремя;
 			let сПричинаПеремотки = '';
@@ -3205,6 +3208,23 @@ const м_Проигрыватель = (() => {
 				чПеремотатьДо = м_Шкала.ПолучитьНачало();
 				сПричинаПеремотки += 'Начинаю сначала. ';
 				лНачатьСначала = true;
+			}
+			// В Firefox переход в разрыв может оставить seeking активным навсегда.
+			// При waiting последний кадр иногда заканчивается чуть раньше границы аудио.
+			if (оБуфер.length > 1) {
+				const чКадр = м_Статистика.ПолучитьДлительностьКадраВСекундах().чМаксимальная;
+				for (let ы = 1; ы < оБуфер.length; ++ы) {
+					const чСледующее = оБуфер.start(ы);
+					if (чПеремотатьДо >= чСледующее) continue;
+					const чКонец = оБуфер.end(ы - 1);
+					if (чПеремотатьДо >= чКонец - (лОжидание ? чКадр : 0)) {
+						чПеремотатьДо = чВремя >= 0 && чВремя < _oMediaElement.currentTime
+							? Math.max(оБуфер.start(ы - 1), чКонец - чКадр)
+							: чСледующее;
+						сПричинаПеремотки += 'Пропускаю разрыв повтора. ';
+					}
+					break;
+				}
 			}
 			if (чПеремотатьДо !== чТекущееВремя) {
 				ПоказатьСостояние('Окак', `${сПричинаПеремотки}Перематываю до ${чПеремотатьДо}`);
@@ -4608,6 +4628,7 @@ const м_Список = (() => {
 			}
 			const оДобавлено = г_моОчередь.Добавить(new Сегмент(ОБРАБОТКА_ЖДЕТ_ЗАГРУЗКИ, оСегмент.сАдрес, оСегмент.чДлительность, оСегмент.лРазрыв || _лДобавитьРазрыв));
             оДобавлено.fmp4Map = оСегмент.fmp4Map;
+            if (оСегмент.fmp4Map) оДобавлено.fmp4Session = оНовыеВарианты.чИдСессии;
             оДобавлено.fmp4Codecs = оВыбранныйВариант.fmp4Codecs;
 			м_Журнал[оДобавлено.лРазрыв ? 'Окак' : 'Вот'](`[Список] Добавлен сегмент ${оДобавлено.чНомер} ПорядковыйНомер=${чПорядковыйНомер} Время=${оСегмент.чВремя} Длительность=${оДобавлено.чДлительность} Разрыв=${оДобавлено.лРазрыв}`);
 			кСегментовДобавлено++;
@@ -4856,6 +4877,46 @@ const м_Преобразователь = (() => {
 
 const м_Загрузчик = (() => {
     const fmp4InitCache = new Map();
+    const pendingInit = new Map();
+
+    function loadInit(segment, cancel) {
+        const key = JSON.stringify([segment.fmp4Session, segment.fmp4Codecs, segment.fmp4Map]);
+        if (fmp4InitCache.has(key)) return Promise.resolve(fmp4InitCache.get(key));
+
+        let entry = pendingInit.get(key);
+        if (!entry) {
+            // The request belongs to all current segments, including the first one.
+            entry = {cancel: new ОтменаОбещания(), users: 0};
+            entry.promise = Загрузить(entry.cancel, 'GET', segment.fmp4Map, ЗагружатьСегментНеДольше(segment),
+                null, null, 'fMP4 init', false, 'arraybuffer').then(buffer => {
+                if (pendingInit.get(key) === entry) {
+                    fmp4InitCache.set(key, buffer);
+                    if (fmp4InitCache.size > 4) fmp4InitCache.delete(fmp4InitCache.keys().next().value);
+                }
+                return buffer;
+            }).finally(() => {
+                // A cancelled request may finish after a replacement was started.
+                if (pendingInit.get(key) === entry) pendingInit.delete(key);
+            });
+            pendingInit.set(key, entry);
+        }
+        ++entry.users;
+        return new Promise((resolve, reject) => {
+            cancel.ЗаменитьОбработчик(() => {
+                if (--entry.users === 0 && pendingInit.get(key) === entry) {
+                    pendingInit.delete(key);
+                    entry.cancel.Отменить();
+                }
+                reject(ОтменаОбещания.ПРИЧИНА);
+            });
+            function finish(callback, value) {
+                if (cancel.лОтменено) return;
+                cancel.ЗаменитьОбработчик(null);
+                callback(value);
+            }
+            entry.promise.then(buffer => finish(resolve, buffer), error => finish(reject, error));
+        });
+    }
 	const МАКС_КОЛИЧЕСТВО_ПОПЫТОК = 2;
 	function Загрузить(оОтменаОбещания, сМетод, сАдрес, чНеДольше, оЗаголовки, пТело, сНазвание, лЖурнал, пТипДанных) {
 		if (г_лРаботаЗавершена) {
@@ -5058,14 +5119,8 @@ const м_Загрузчик = (() => {
         const cancel = оСегмент.пДанные;
         let ready = Promise.resolve();
         if (оСегмент.fmp4Map) {
-            ready = fmp4InitCache.has(оСегмент.fmp4Map)
-                ? Promise.resolve(fmp4InitCache.get(оСегмент.fmp4Map))
-                : Загрузить(cancel, 'GET', оСегмент.fmp4Map, ЗагружатьСегментНеДольше(оСегмент), null, null, 'fMP4 init', false, 'arraybuffer').then(buffer => {
-                    fmp4InitCache.set(оСегмент.fmp4Map, buffer);
-                    while (fmp4InitCache.size > 4) fmp4InitCache.delete(fmp4InitCache.keys().next().value);
-                    return buffer;
-                });
-            ready = ready.then(buffer => { оСегмент.fmp4Init = buffer.slice(0); });
+            // The worker takes ownership of each segment's copy.
+            ready = loadInit(оСегмент, cancel).then(buffer => { оСегмент.fmp4Init = buffer.slice(0); });
         }
         ready.then(() => Загрузить(cancel, 'GET', сАдрес, ЗагружатьСегментНеДольше(оСегмент), null, null, `сегмент ${оСегмент.чНомер}`, м_Статистика.ОкноОткрыто(), оСегмент.чДлительность)).then(буфДанные => {
 			Проверить(г_моОчередь.includes(оСегмент));
@@ -5075,7 +5130,9 @@ const м_Загрузчик = (() => {
 		}).catch(ДобавитьОбработчикИсключений(пПричина => {
 			if (typeof пПричина == 'string' && оСегмент.чОбработка === ОБРАБОТКА_ЗАГРУЖАЕТСЯ) {
 				Проверить(г_моОчередь.includes(оСегмент));
-				ОбработатьНеудачнуюЗагрузкуСегмента(пПричина.сПричина === КОД_ОТВЕТА + 404 || пПричина.сПричина === КОД_ОТВЕТА + 410 ? null : оСегмент);
+				// Даже при 404/410 недоступен только этот сегмент. Сброс очереди
+				// отменил бы и новые загрузки, которые ещё могут завершиться.
+				ОбработатьНеудачнуюЗагрузкуСегмента(оСегмент);
 				Проверить(!г_моОчередь.includes(оСегмент));
 				ЗагрузитьСледующийСегмент();
 			} else if (пПричина === ОтменаОбещания.ПРИЧИНА) {

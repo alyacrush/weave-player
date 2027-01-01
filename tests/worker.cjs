@@ -1,8 +1,8 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 const ab=b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);
-function createWorker(){
+function createWorker(clock=performance){
  const messages=[];
- const context=vm.createContext({performance,console, navigator:{userAgent:'Firefox/130.0'},
+ const context=vm.createContext({performance:clock,console, navigator:{userAgent:'Firefox/130.0'},
   postMessage:m=>messages.push(structuredClone(m)),
   fetch:async path=>({arrayBuffer:async()=>ab(fs.readFileSync('addon/'+path))})});
  context.self=context;
@@ -37,6 +37,28 @@ setTimeout(async()=>{
  assert.ok(results[5].пДанные.мбМедиасегмент); assert.equal(results[6].лРазрыв,true);
  const first=results[1].пДанные;
  fs.writeFileSync('tests/fixtures/processed.mp4',Buffer.concat([Buffer.from(first.мбСегментИнициализации),Buffer.from(first.мбМедиасегмент)]));
+ // Each message must carry its own processing time, even across a format switch.
+ let tick=0, step=0;
+ const timed=createWorker({now(){tick+=step;return tick}});
+ await waitFor(()=>compiled(timed));
+ const timings=[];
+ for (const [index,delta] of [3,11,7,0,13].entries()) {
+  step=delta;
+  const input={чНомер:index+1,чДлительность:2,лРазрыв:true};
+  if(index===1 || index===2){
+   input.чДлительность=6;
+   input.пДанные=ab(fs.readFileSync('tests/fixtures/legacy.ts'));
+  }else{
+   input.пДанные=ab(fs.readFileSync('tests/fixtures/live0.m4s'));
+   input.fmp4Init=ab(fs.readFileSync('tests/fixtures/init.mp4'));
+   input.fmp4Codecs='avc1.42c00d,mp4a.40.2';
+  }
+  timed.context.onmessage({data:input});
+  const result=timed.messages.find(m=>m[0]===1 && m[1].чНомер===index+1);
+  assert.ok(result?.[1].пДанные.мбМедиасегмент);
+  timings.push(result[1].пДанные.чПреобразованЗа);
+ }
+ assert.deepEqual(timings,[3,11,7,0,13]);
  // Fail both during compilation's queued-message drain and after compilation.
  // A duplicate type-3 message would bypass the player's asynchronous offline check.
  for(const queued of [true,false]){
