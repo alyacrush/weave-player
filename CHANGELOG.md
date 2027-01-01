@@ -1,5 +1,14 @@
 # Changelog
 
+## 2027.1.2.1
+
+Changes since 2027.1.1.1
+
+- Retry a timed-out TTV LOL PRO quality check once after 2.5 seconds while playback continues.
+- Reuse an anonymous guest token for up to five minutes in memory when reopening the same broadcast in a standalone player with a temporary tab. Check the proxy route and playlist again on each visit.
+- Renew access to the active higher quality when live playlists align. Keep the current stream if renewal fails and respect manual quality changes.
+- Limit reuse of regular playback links to the earlier of 15 minutes or one minute before token expiry.
+
 ## 2027.1.1.1
 
 Changes since 2026.12.22.2

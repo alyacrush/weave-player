@@ -10,7 +10,7 @@
 
 	// Serialized by Firefox. Everything in MAIN is visible to Twitch and other
 	// page scripts. Never pass an account token, a real device ID or options here.
-	async function guestPlaylist(login, nonce, limit, page, directory = false, retryToken = true, remaining = 4500, temporary = false) {
+	async function guestPlaylist(login, nonce, limit, page, directory = false, retryToken = true, remaining = 4500, temporary = false, reuse = null) {
 		const onPage = () => {
 			if (window !== window.top || !['https://www.twitch.tv', 'https://m.twitch.tv'].includes(location.origin) ||
 				(page !== location.href && page !== location.origin + location.pathname)) return false;
@@ -73,15 +73,16 @@
 			// If a page hook came online during the first request, an earlier token
 			// may carry different quality limits. Retry once, only on that transition.
 			const initialFetch = window.fetch;
-			let token = await fetchToken().catch(() => null);
+			let token = reuse || await fetchToken().catch(() => null);
 			timeout.throwIfAborted();
 			if (!onPage() || options.signal.aborted) return null;
-			if (retryToken && !token?.limited && window.fetch !== initialFetch) token = await fetchToken();
+			if (!reuse && retryToken && !token?.limited && window.fetch !== initialFetch) token = await fetchToken();
 			if (token?.limited) return token;
 			if (!token?.value || !token.signature || token.value.length > 16384 || token.signature.length > 256) return null;
 			const claims = JSON.parse(token.value);
 			if (claims.channel !== login || claims.ci_gb || (claims.user_id && claims.user_id !== '0') ||
-				claims.login || options.signal.aborted || !onPage()) return null;
+				claims.login || claims.authorization?.forbidden || (Number.isFinite(claims.expires) && claims.expires * 1000 <= Date.now()) ||
+				options.signal.aborted || !onPage()) return null;
 			const params = new URLSearchParams({
 				allow_audio_only: 'true', allow_source: 'true', platform: 'web', cdm: 'wv',
 				player_backend: 'mediaplayer', reassignments_supported: 'true', supported_codecs: 'h264',
@@ -89,6 +90,7 @@
 				sig: token.signature, token: token.value, weave_request: nonce
 			});
 			const response = await window.fetch('https://usher.ttvnw.net/api/channel/hls/' + login + '.m3u8?' + params, options);
+			if (reuse && [401, 403].includes(response.status)) return {rejected: true};
 			if (response.status === 429) return {limited: true, retry: response.headers.get('retry-after')};
 			const body = await limitedText(response);
 			timeout.throwIfAborted();
@@ -132,6 +134,46 @@
 	const idleMs = 5000;
 	// Reuse the navigation address across helpers. Guest requests keep their own nonces.
 	const helperAddress = 'https://www.twitch.tv/directory?weave=quality-check';
+	// The background page outlives player tabs. Only isolated guest requests
+	// can use this short-lived memory cache. Never retain OAuth or a playlist.
+	const tickets = new Map();
+	let generation = 0;
+	function forget(key) {
+		const entry = tickets.get(key);
+		if (entry) clearTimeout(entry.timer);
+		tickets.delete(key);
+	}
+	function resetTickets() {
+		generation++;
+		for (const key of tickets.keys()) forget(key);
+	}
+	function guestTicket(url, login) {
+		const args = new URL(url).searchParams;
+		const value = args.get('token'), signature = args.get('sig');
+		if (!value || value.length > 16384 || !signature || signature.length > 256 ||
+			args.getAll('token').length !== 1 || args.getAll('sig').length !== 1) return null;
+		try {
+			const c = JSON.parse(value);
+			if (c.channel !== login || c.login || ![null, 0, '0'].includes(c.user_id) ||
+				c.ci_gb || c.authorization?.forbidden || c.chansub?.privileged ||
+				!Number.isFinite(c.expires)) return null;
+			const expiresAt = c.expires * 1000;
+			if (expiresAt <= Date.now() || expiresAt > Date.now() + 86400000) return null;
+			return {token: {value, signature}, expiresAt};
+		} catch (_) { return null; }
+	}
+	function remember(key, ticket) {
+		const until = Math.min(Date.now() + 300000, ticket.expiresAt - 60000);
+		if (until <= Date.now()) return;
+		forget(key);
+		if (tickets.size >= 8) forget(tickets.keys().next().value);
+		tickets.set(key, {token: ticket.token, until, timer: setTimeout(() => forget(key), until - Date.now())});
+	}
+	browser.cookies?.onChanged.addListener(({cookie}) => {
+		if (['auth-token', 'twilight-user'].includes(cookie.name) &&
+			/(^|\.)twitch\.tv$/.test(cookie.domain)) resetTickets();
+	});
+
 	const sessions = new Map();
 	const waiting = [];
 	const directorySearches = new Map();
@@ -399,7 +441,12 @@
 		const lost = new AbortController();
 		const gone = h?.gone || new AbortController();
 		const signal = AbortSignal.any([job.controller.signal, h?.stop.signal || lost.signal]);
-		let timer, requestId, fetching = false;
+		let timer, requestId, ticket, fetching = false;
+		const key = h && job.broadcast && job.generation === generation
+			? JSON.stringify([job.tab.cookieStoreId, job.login, job.broadcast]) : null;
+		const entry = key && tickets.get(key);
+		if (entry && (job.fresh || entry.until <= Date.now())) forget(key);
+		const reuse = key && tickets.get(key)?.token;
 		const call = {tabId};
 		const activated = info => {
 			if (info.tabId === tabId) lost.abort();
@@ -423,7 +470,10 @@
 			return keys.length === 1 && keys[0] === nonce;
 		}
 		function sent(event) {
-			if (matches(event)) requestId ??= event.requestId;
+			if (matches(event) && !requestId) {
+				requestId = event.requestId;
+				if (job.broadcast) ticket = guestTicket(event.url, job.login);
+			}
 		}
 		function observe(event) {
 			if (!matches(event) || !requestId || requestId !== event.requestId) return;
@@ -465,13 +515,17 @@
 			// until the page call returns or its document is actually destroyed.
 			const results = await untilCancelled(gone.signal, browser.scripting.executeScript({
 				target, world: 'MAIN', func: guestPlaylist,
-				args: [job.login, nonce, maxLength, page, borrowed, !job.retried, remaining, !!h]
+				args: [job.login, nonce, maxLength, page, borrowed, !job.retried, remaining, !!h, reuse]
 			}));
 			fetching = false;
 			signal.throwIfAborted();
 			const result = results?.[0];
 			if (result?.frameId !== 0 || result.error ||
 				(tab.documentId && result.documentId !== tab.documentId)) return null;
+			if (reuse && result.result?.rejected === true) {
+				if (tickets.get(key) === entry) forget(key);
+				return {status: 'W_TTV_GUEST', rejected: true};
+			}
 			if (result.result?.timedOut === true) return {status: 'W_TTV_TIMEOUT'};
 			if (result.result?.limited === true) {
 				pauseChecks(result.result.retry);
@@ -487,7 +541,17 @@
 				if (!eligible(current, job.tab) || current.url !== tab.url) lost.abort();
 			}
 			signal.throwIfAborted();
-			return proxied ? body : {status: 'W_TTV_DIRECT'};
+			if (!proxied) return {status: 'W_TTV_DIRECT'};
+			if (job.generation !== generation && reuse) return null;
+			const info = body.split('\n').filter(line => line.startsWith('#EXT-X-TWITCH-INFO:'));
+			const ids = info.flatMap(line => line.slice(line.indexOf(':') + 1).split(',')
+				.filter(field => field.startsWith('BROADCAST-ID=')));
+			if (ticket && job.generation === generation && ids.length === 1 &&
+				ids[0] === 'BROADCAST-ID="' + job.broadcast + '"') {
+				if (key && !reuse) remember(key, ticket);
+				return {playlist: body, expiresAt: ticket.expiresAt};
+			}
+			return body;
 		} catch (error) {
 			if (borrowed && lost.signal.aborted) job.lostDirectory = true;
 			throw error;
@@ -582,7 +646,7 @@
 		}
 	}
 
-	async function start(port) {
+	async function start(port, broadcast, fresh) {
 		const {id, tab, frameId, url} = port.sender;
 		if (id !== browser.runtime.id || !Number.isInteger(tab?.id) || tab.id < 0 ||
 			url?.split(/[?#]/, 1)[0] !== player || sessions.has(tab.id)) return port.disconnect();
@@ -601,7 +665,7 @@
 				top.pathname.toLowerCase().replace(/\/$/, '') !== '/' + login) return port.disconnect();
 			page = top.origin + top.pathname;
 		}
-		const job = {port, tab, login, page, foreground: tab.active, controller: new AbortController(),
+		const job = {port, tab, login, page, broadcast, fresh, generation, foreground: tab.active, controller: new AbortController(),
 			done: Promise.withResolvers(), deadline: Date.now() + deadlineMs};
 		sessions.set(tab.id, job);
 		job.timer = setTimeout(() => stop(job, 'W_TTV_TIMEOUT'), deadlineMs);
@@ -623,12 +687,14 @@
 	}
 
 	function stopAll() {
+		resetTickets();
 		for (const job of sessions.values()) stop(job);
 		return helper ? retire(helper, 'disabled') : Promise.resolve();
 	}
 
 	browser.runtime.onConnect.addListener(port => {
-		if (port.name === 'weave-get-playback') start(port).catch(() => port.disconnect());
+		const match = /^weave-get-playback(?::([0-9]{1,24})(:fresh)?)?$/.exec(port.name);
+		if (match) start(port, match[1], !!match[2]).catch(() => port.disconnect());
 	});
 	browser.tabs.onActivated.addListener(({tabId, windowId}) => {
 		for (const job of waiting) {
@@ -645,6 +711,7 @@
 	});
 	browser.storage.onChanged.addListener((changes, area) => {
 		if (area !== 'local') return;
+		if (changes.ttvUseDirectory) resetTickets();
 		if (changes.ttvUseDirectory && changes.ttvUseDirectory.newValue !== true) {
 			for (const job of sessions.values()) {
 				job.directory = false;

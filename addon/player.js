@@ -3932,6 +3932,11 @@ const м_Список = (() => {
 			this._обновить(this._оОтменаОбещания, -Infinity, ready);
 		}
 		cancelCheck() {
+			if (this.retryTimer) {
+				clearTimeout(this.retryTimer);
+				this.retryTimer = null;
+				Узел('weave-ttv-status').textContent = Текст('W_TTV_NEXT');
+			}
 			this.waitingForAd = false;
 			try { this.sessionPort?.disconnect(); } catch (_) { /* Firefox already disconnected. */ }
 			this.sessionPort = null;
@@ -3985,6 +3990,12 @@ const м_Список = (() => {
 				оОбещание = оОбещание.then(() => м_Twitch.ПолучитьАбсолютныйАдресСпискаВариантов(оОтменаОбещания, this._лБезРекламы)).then(сРезультат => {
 					сАбсолютныйАдресСпискаВариантов = сРезультат;
 					return м_Загрузчик.Загрузить(оОтменаОбещания, 'GET', сАбсолютныйАдресСпискаВариантов, ЗАГРУЖАТЬ_СПИСОК_ВАРИАНТОВ_НЕ_ДОЛЬШЕ, null, null, `список вариантов ${+this._лБезРекламы}`, false, 'text');
+				}).catch(reason => {
+					if (!this._лБезРекламы && (reason === КОД_ОТВЕТА + 401 || reason === КОД_ОТВЕТА + 403)) {
+						м_Twitch.ПолучитьАбсолютныйАдресСпискаВариантов._expiresAt = 0;
+						м_Twitch.ПолучитьАбсолютныйАдресСпискаВариантов._сАдрес = '';
+					}
+					throw reason;
 				}).then(сРезультат => {
 					оСписокВариантов = РазобратьСписок(true, сАбсолютныйАдресСпискаВариантов, сРезультат);
 					if (оСписокВариантов.моВарианты.length === 0) {
@@ -4086,7 +4097,20 @@ const м_Список = (() => {
 		constructor() {
 			super(false);
 		}
-		async checkQualities() {
+		retryCheck(master, previous = null) {
+			Узел('weave-ttv-status').textContent = Текст('W_TTV_RETRY');
+			this.retryTimer = setTimeout(() => {
+				this.retryTimer = null;
+				if (this.оСписокВариантов !== master || !м_Настройки.Получить('ttvLolPro') ||
+					_чСостояние !== СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ || _лИдетРеклама ||
+					(previous && previous !== this.оВыбранныйВариант)) {
+					Узел('weave-ttv-status').textContent = Текст(master.extended ? 'W_TTV_PROXY' : 'W_TTV_NEXT');
+					return;
+				}
+				void this.checkQualities(true, previous);
+			}, 2500);
+		}
+		async checkQualities(retry = false, previous = null) {
 			const master = this.оСписокВариантов;
 			const controller = this.check = new AbortController();
 			const deadline = Date.now() + 12000;
@@ -4094,11 +4118,13 @@ const м_Список = (() => {
 			const current = () => Date.now() < deadline && !controller.signal.aborted && this.оСписокВариантов === master &&
 				м_Настройки.Получить('ttvLolPro');
 			const status = Узел('weave-ttv-status');
-			let outcome = 'W_TTV_NORMAL';
+			let outcome = 'W_TTV_NORMAL', rejected = false;
 			status.textContent = Текст('W_TTV_CHECKING');
 			try {
-				port = this.sessionPort = browser.runtime.connect({name: 'weave-get-playback'});
-				const body = await new Promise(resolve => {
+				const broadcast = master.сИдТрансляции;
+				const suffix = /^[0-9]{1,24}$/.test(broadcast) ? ':' + broadcast + (retry || previous ? ':fresh' : '') : '';
+				port = this.sessionPort = browser.runtime.connect({name: 'weave-get-playback' + suffix});
+				const reply = await new Promise(resolve => {
 					let received = false;
 					port.onMessage.addListener(value => {
 						received = true;
@@ -4112,11 +4138,14 @@ const м_Список = (() => {
 					controller.signal.addEventListener('abort', () => resolve(null), {once: true});
 				});
 				if (!current()) return;
+				const body = reply?.playlist ?? reply;
 				if (typeof body !== 'string') {
-					outcome = body?.status || 'W_TTV_NORMAL';
+					rejected = reply?.rejected === true;
+					outcome = reply?.status || 'W_TTV_NORMAL';
 					return;
 				}
-				const variants = compatibleMaster(body, master);
+				const variants = compatibleMaster(body, previous
+					? {...master, моВарианты: master.моВарианты.slice(1)} : master);
 				if (!variants) {
 					outcome = 'W_TTV_SAME';
 					return;
@@ -4125,6 +4154,8 @@ const м_Список = (() => {
 
 				// Keep the direct refresh loop running during this independent request.
 				const variant = variants[0];
+				if (previous && ['сИдентификатор', 'сНазвание', 'height', 'fmp4Codecs']
+					.some(key => previous[key] !== variant[key])) return;
 				const address = variant.сАбсолютныйАдресСпискаСегментов;
 				const response = await fetch(address, {
 					credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
@@ -4141,21 +4172,39 @@ const м_Список = (() => {
 				if (_чДобавленноеВремя >= 0 && Number.isFinite(media.моСегменты.at(-1).чВремя) &&
 					media.моСегменты.at(-1).чВремя < _чДобавленноеВремя) return;
 
+				// A renewal must overlap the queued live edge. Otherwise leave the
+				// working URL in place, including when the viewer changed quality.
+				if (previous && (previous !== this.оВыбранныйВариант || _лИдетРеклама || media.лХаос ||
+					!Number.isFinite(media.моСегменты.at(-1).чВремя) ||
+					media.моСегменты.at(-1).чВремя > _чДобавленноеВремя + 3 ||
+					_чСостояние !== СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ || !(_чДобавленноеВремя >= 0) ||
+					!media.моСегменты.some(item => item.чВремя === _чДобавленноеВремя &&
+						item.чДлительность > 0 && !item.лРеклама))) return;
 				// Read intent at commit time. A manual selection can happen during either request.
 				const saved = м_Настройки.Получить('сНазваниеВарианта');
 				const auto = saved === 'CoolCmd';
 				const selected = this.оВыбранныйВариант || this.выбратьВариантТрансляции(master.моВарианты);
 				master.моВарианты = variants;
 				master.extended = true;
+				// Expiry limits access to the master, not necessarily the active
+				// media URL. Do not poll short-lived or unknown credentials.
+				master.refreshAt = reply.expiresAt > Date.now() + 120000 ? reply.expiresAt - 60000 : Infinity;
 				outcome = 'W_TTV_PROXY';
-				const upgrade = auto && !_лИдетРеклама && _чСостояние === СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ;
+				const upgrade = !!previous || (auto && !_лИдетРеклама && _чСостояние === СОСТОЯНИЕ_НАЧАЛО_ТРАНСЛЯЦИИ);
 				if (upgrade) switchStream({variant, media});
 				м_События.ПослатьСобытие('список-выбранварианттрансляции', [variants, upgrade ? variant : selected]);
-			} catch (_) {
-				// Optional requests must never end playback or open the error page.
+			} catch (error) {
+				if (error?.name === 'TimeoutError') outcome = 'W_TTV_TIMEOUT';
 			} finally {
-				if (this.check === controller && this.оСписокВариантов === master) {
-					status.textContent = Текст(current() ? outcome : 'W_TTV_TIMEOUT');
+				const active = this.check === controller && this.оСписокВариантов === master &&
+					м_Настройки.Получить('ttvLolPro');
+				if (!current() && outcome !== 'W_TTV_PROXY') outcome = 'W_TTV_TIMEOUT';
+				if (active) status.textContent = Текст(previous ? 'W_TTV_PROXY' : outcome);
+				if (active && !retry && (rejected || outcome === 'W_TTV_TIMEOUT')) {
+					// Release the old session before reconnecting from the same tab.
+					this.sessionPort = null;
+					try { port?.disconnect(); } catch (_) { /* Already closed. */ }
+					this.retryCheck(master, previous);
 				}
 				if (this.sessionPort === port && port) {
 					try { port.postMessage('complete'); } catch (_) { /* Session ended. */ }
@@ -4173,6 +4222,13 @@ const м_Список = (() => {
 				throw 'КОНЕЦ_СПИСКА';
 			}
 			задатьСостояниеРекламы(лСписокЗаканчиваетсяРекламой);
+			const master = this.оСписокВариантов;
+			if (master.extended && Date.now() >= master.refreshAt && !this.check && !this.retryTimer &&
+				!_лИдетРеклама && _чДобавленноеВремя >= 0 && м_Настройки.Получить('ttvLolPro') &&
+				this.оВыбранныйВариант === master.моВарианты[0]) {
+				master.refreshAt = Infinity;
+				void this.checkQualities(false, this.оВыбранныйВариант);
+			}
 			return лСписокЗаканчиваетсяРекламой ? ИНТЕРВАЛ_ОБНОВЛЕНИЯ_СПИСКА_С_РЕКЛАМОЙ : получитьИнтервалОбновленияСпискаСегментов(this.оСписокСегментов, лУкороченныйИнтервал);
 		}
 		_списокНеОбновлен(оОтменаОбещания, сПричина) {
@@ -4180,12 +4236,17 @@ const м_Список = (() => {
 			const master = this.оСписокВариантов;
 			if (master?.extended && this.оВыбранныйВариант === master.моВарианты[0] &&
 				сПричина !== 'КОНЕЦ_СПИСКА' && !оОтменаОбещания.лОтменено) {
+				this.cancelCheck();
 				master.моВарианты = master.моВарианты.slice(1);
 				master.extended = false;
 				Узел('weave-ttv-status').textContent = Текст('W_TTV_MEDIA');
 				const fallback = this.выбратьВариантТрансляции(master.моВарианты);
 				switchStream();
 				м_События.ПослатьСобытие('список-выбранварианттрансляции', [master.моВарианты, fallback]);
+				if (!master.recoveredGuest && сПричина !== КОД_ОТВЕТА + 429 && м_Настройки.Получить('ttvLolPro')) {
+					master.recoveredGuest = true;
+					this.retryCheck(master);
+				}
 				return;
 			}
 			if (сПричина === 'WEAVE_FMP4_FORMAT') {
@@ -5298,11 +5359,13 @@ const м_Twitch = (() => {
 		return сИмяСегмента !== '' && сИмяСегмента !== 'live';
 	}
 	ПолучитьАбсолютныйАдресСпискаВариантов._чПротухнетПосле = -1;
+	ПолучитьАбсолютныйАдресСпискаВариантов._expiresAt = 0;
 	ПолучитьАбсолютныйАдресСпискаВариантов._сАдрес = '';
 	function ПолучитьАбсолютныйАдресСпискаВариантов(оОтменаОбещания, лБезРекламы) {
 		const ТОКЕН_ПРОТУХНЕТ_ЧЕРЕЗ = 15 * 60 * 1e3;
 		if (!лБезРекламы) {
-			const чПротухнетЧерез = ПолучитьАбсолютныйАдресСпискаВариантов._чПротухнетПосле - performance.now();
+			const чПротухнетЧерез = Math.min(ПолучитьАбсолютныйАдресСпискаВариантов._чПротухнетПосле - performance.now(),
+				ПолучитьАбсолютныйАдресСпискаВариантов._expiresAt - Date.now());
 			if (чПротухнетЧерез > 0) {
 				м_Журнал.Вот(`[Twitch] До протухания токена трансляции осталось ${м_Журнал.F0(чПротухнетЧерез / 1e3)}с`);
 				return Promise.resolve(`${ПолучитьАбсолютныйАдресСпискаВариантов._сАдрес}&p=${Math.floor(Math.random() * 9999999)}`);
@@ -5354,7 +5417,9 @@ const м_Twitch = (() => {
 			if (!лБезРекламы) {
 				_playSessionId = создатьУникальныйИдентификатор(32);
 				сАдрес += `&play_session_id=${_playSessionId}`;
-				ПолучитьАбсолютныйАдресСпискаВариантов._сАдрес = сАдрес;
+				const expiresAt = Number.isFinite(оТокен.expires) ? оТокен.expires * 1000 - 60000 : 0;
+				ПолучитьАбсолютныйАдресСпискаВариантов._expiresAt = expiresAt;
+				ПолучитьАбсолютныйАдресСпискаВариантов._сАдрес = expiresAt > Date.now() ? сАдрес : '';
 				ПолучитьАбсолютныйАдресСпискаВариантов._чПротухнетПосле = performance.now() + ТОКЕН_ПРОТУХНЕТ_ЧЕРЕЗ;
 			}
 			return сАдрес;

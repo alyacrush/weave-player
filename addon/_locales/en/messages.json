@@ -916,7 +916,7 @@
     "message": "Weave first tries a background directory tab without a player in this window. Scripts in that tab can see the channel name and guest requests."
   },
   "W_TTV_HELP": {
-    "message": "Weave checks once after playback starts. Select Best to switch automatically. The embedded player uses the channel page. Standalone players can share a hidden tab in a temporary container. Its fixed address may appear in Firefox history as “Weave – Quality check”. A proxy may see your IP and Twitch server addresses."
+    "message": "Weave checks after playback starts and retries once on timeout. Checks in temporary containers may reuse a guest token for up to five minutes. Weave may renew access to the selected quality during playback. Select Best to switch automatically. The embedded player uses the channel page. Standalone players can share a hidden tab in a temporary container. Its fixed address may appear in Firefox history as “Weave – Quality check”. A proxy may see your IP and Twitch server addresses."
   },
   "W_TTV_INSTALL": {
     "message": "View TTV LOL PRO on Firefox Add-ons"
@@ -932,6 +932,9 @@
   },
   "W_BEST": {
     "message": "Best"
+  },
+  "W_TTV_RETRY": {
+    "message": "Retrying quality check…"
   },
   "W_TTV_CHECKING": {
     "message": "Checking quality…"
@@ -993,6 +996,15 @@
   "WeaveReportFormat": {
     "message": "Format"
   },
+  "WeaveNewsRetry": {
+    "message": "If a TTV LOL PRO quality check times out, Weave tries again once after 2.5 seconds. Playback continues."
+  },
+  "WeaveNewsReopen": {
+    "message": "When you close and reopen the same live stream in the standalone player, Weave can reuse the guest token. Firefox keeps it in memory for up to five minutes."
+  },
+  "WeaveNewsRenew": {
+    "message": "During long streams, Weave tries to renew access to higher quality before it expires. Your manual quality selection is preserved."
+  },
   "WeaveNewsTimeout": {
     "message": "Standalone quality checks with TTV LOL PRO allow more time for slow responses. If a check times out, Weave reports it and keeps playing."
   },
@@ -1051,7 +1063,7 @@
     "message": "Best selects the highest available quality. A manual selection takes priority, even if a better option appears later."
   },
   "WeaveHelpQualityCheck": {
-    "message": "If TTV LOL PRO is installed, you can turn on a one-time quality check in Extra features. The check is off by default. Select How quality checks work to see the result. A hidden tab may appear in Firefox history as “Weave – Quality check”."
+    "message": "If TTV LOL PRO is installed, you can turn on a quality check in Extra features. The check is off by default. Select How quality checks work to see the result. A hidden tab may appear in Firefox history as “Weave – Quality check”."
   },
   "WeaveHelpChat": {
     "message": "Chat and replay"
